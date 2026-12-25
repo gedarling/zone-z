@@ -180,18 +180,25 @@
 
   // ==== Frame loop ==========================================================
   Z.gl.resize();
-  new ResizeObserver(() => Z.gl.resize(mode !== 'title' && mode !== 'hangar')).observe(canvas);
+  // Resizing clears the canvas, so redraw before the browser shows it.
+  new ResizeObserver(() => {
+    Z.gl.resize(mode !== 'title' && mode !== 'hangar');
+    draw(0);
+  }).observe(canvas);
+  function draw(dt) {
+    if (mode === 'title' || mode === 'hangar') drawMenu(dt);
+    else Z.game.render(calm.matches);
+  }
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
-    if (mode === 'title' || mode === 'hangar') { drawMenu(dt); return; }
     if (mode === 'fly') {
       Z.game.update(dt, readInput());
       if (Z.game.state) Z.ui.hud(Z.game.state);
     }
-    Z.game.render(calm.matches);
+    draw(dt);
   }
 
   Z.sound.setMuted(!save.sound);
