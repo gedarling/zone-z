@@ -283,7 +283,7 @@ Z.game = (() => {
     };
     e.maxHp = e.hp;
     if (info.ground) {
-      const spot = S.terrain.site(x * 1.15, opts.Y);
+      const spot = S.terrain.site(x, opts.Y);
       e.wx = spot.x;
       e.wy = spot.Y;
       e.z = S.terrain.surface(e.wx, e.wy) + 0.5;
@@ -309,9 +309,8 @@ Z.game = (() => {
 
   // Ground targets sit below the flight plane; find where they appear on it.
   function place(e) {
-    const k = CAM / (CAM - e.z);
-    e.x = view.camX + (e.wx - view.camX) * k;
-    e.y = view.camY + (e.wy - S.dist - view.camY) * k;
+    e.x = e.wx;
+    e.y = e.wy - S.dist + e.z * Z.TILT;
   }
 
   const onScreen = e => e.y < view.top - 0.5 && e.y > -FH && Math.abs(e.x) < FW + 1.5;
@@ -470,7 +469,7 @@ Z.game = (() => {
     // Rolls back and forth over open ground, firing single heavy shots.
     tank(e, dt) {
       e.dir = e.dir || (e.seed > Math.PI ? 1 : -1);
-      const ahead = S.terrain.buildable(e.wx + e.dir * 1.6, e.wy, 1.6) && Math.abs(e.wx) < FW * 1.25;
+      const next = e.wx + e.dir * 0.8, ahead = S.terrain.buildable(next, e.wy) && S.terrain.exposed(next, e.wy);
       if (ahead) e.wx += e.dir * 2 * dt; else if (every(e, 'turn', 0.6, dt, 0)) e.dir = -e.dir;
       e.z += (S.terrain.surface(e.wx, e.wy) + 0.9 - e.z) * Math.min(1, dt * 6);
       e.yaw = -e.dir * Math.PI / 2;
@@ -690,9 +689,9 @@ Z.game = (() => {
 
     // Arrivals
     if (S.phase === 'fly') {
-      // Ground targets are further from the camera, so they come into view earlier.
+      // Ground targets sit lower on the screen than their place on the map, so spawn them earlier.
       // Worked out live, because turning a phone changes how far ahead you can see.
-      const groundAhead = view.camY + view.halfH * (CAM + 16) / CAM + 4;
+      const groundAhead = view.top - S.terrain.DEEPEST * Z.TILT + 8;
       const due = s => s.Y - (Z.ENEMIES[s.type].ground ? groundAhead : view.top + 2) <= S.dist;
       const arriving = S.queue.filter(due);
       if (arriving.length) {
@@ -854,12 +853,11 @@ Z.game = (() => {
     Z.gl.draw(mesh, Z.gl.matrix(x, y, z, yaw, roll, scale, pitch), [1, 1, 1, flash]);
   }
 
-  // Shadows fall on the canyon floor, down and to the right.
+  // Shadows fall on the ground, down and to the right.
   // `lift` is height: the shadow of something low is close by and dark.
   function shadow(mesh, x, y, yaw, roll, scale, lift = 1) {
-    const z = -7, k = (CAM - z) / CAM;
-    const wx = view.camX + (x - view.camX) * k + 2.4 * lift, wy = view.camY + (y - view.camY) * k - 2.6 * lift;
-    Z.gl.draw(mesh, Z.gl.matrix(wx, wy, z, yaw, roll, scale * 1.1, 0, 0.01), SHADOW, 0.38 + 0.3 * (1 - lift));
+    const z = -5.5;
+    Z.gl.draw(mesh, Z.gl.matrix(x + 2.4 * lift, y - 2.6 * lift - z * Z.TILT, z, yaw, roll, scale * 1.1, 0, 0.01), SHADOW, 0.38 + 0.3 * (1 - lift));
   }
 
   // The player's height is shown on the plane itself: low flight is smaller, with
@@ -874,12 +872,13 @@ Z.game = (() => {
     const { level, player: p } = S, P = level.palette, M = Z.models.list;
     const shake = calm ? 0 : S.shake * S.shake * 0.45;
     const camX = view.camX, camY = view.camY;
-    Z.gl.begin(camX + rand(-shake, shake), camY + rand(-shake, shake), Z.rgb(P.clear));
-    Z.gl.fog(Z.rgb(P.fog), 0.55);
+    const eyeX = camX + rand(-shake, shake), eyeY = camY + rand(-shake, shake);
+    Z.gl.begin(eyeX, eyeY, Z.rgb(P.clear));
+    Z.gl.fog(Z.rgb(P.fog), 0.5);
     S.terrain.draw(S.dist, view);
 
     const alive = S.phase !== 'dead';
-    // Shadows and ground targets share depth with the terrain, so cliffs hide them.
+    // Shadows and ground targets share depth with the terrain, so walls hide them.
     for (const e of S.enemies) if (!e.info.ground && e.type !== 'gate') shadow(M[e.type], e.x, e.y, e.yaw, e.roll, e.scale);
     if (alive) shadow(M.player, p.x, p.y, 0, p.roll, bodyScale(p), 1 - 0.72 * p.depth);
     Z.gl.fog([0, 0, 0], 0);
@@ -890,7 +889,7 @@ Z.game = (() => {
     }
 
     // From here on everything is at flight height and drawn over the terrain.
-    Z.gl.clearDepth();
+    Z.gl.overhead(eyeX, eyeY);
     for (const e of S.enemies) {
       if (e.info.ground) continue;
       if (e.type === 'gate') drawGate(M.gate, e);

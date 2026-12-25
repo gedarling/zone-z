@@ -1,9 +1,12 @@
-// Low-poly landscape in four layers: river, valley floor, shelves and peaks.
+// Blocks, ramps and towers on a diagonal grid of tiles, seen from a tilted camera.
 //
-// Only peaks reach flight height (z = 0), so only peaks are solid. Each layer is
-// a field of numbers on a grid, "inside" where the number is above zero, and
-// straight between grid points. The meshes and hit() both use that same field,
-// so a peak's bright rim is its exact collision edge.
+// Tiles are diamonds, twice as wide as they are tall. Tile (i, j) has its lowest
+// corner at x = (i - j) * TW, Y = (i + j) * TH. Four tiles make a cell, and each
+// cell is one kind of ground: peak, shelf, floor, water or pit.
+//
+// Only peaks reach flight height (z = 0), so only peaks are solid. The camera tilt
+// moves lower things down the screen but leaves flight height alone, so a peak's
+// bright rim is its exact collision edge.
 'use strict';
 
 Z.hash = (a, b = 0, c = 0) => {
@@ -14,16 +17,23 @@ Z.hash = (a, b = 0, c = 0) => {
 
 Z.makeTerrain = level => {
   const { palette: P, seed } = level;
-  const FW = Z.FIELD_W;
-  const FLOOR = -16, SHELF = -8, WATER = -17.4;
-  const CELL = 2.5, CHUNK = 20, GROUND = 4;
-  const HALF = Math.max(28, Math.ceil((Z.gl.view.halfW * 1.42 + 4) / CELL)); // grid columns each side of the centre
-  const EDGE = CELL * HALF;
+  const FW = Z.FIELD_W, TILT = Z.TILT;
+  const FLOOR = -11, SHELF = -6, WATER = -13.5, PIT = -18, STEP = 2.2;
+  const TW = 1.5, TH = 0.9, CW = TW * 2, CH = TH * 2; // half-sizes of a tile and of a cell
+  const EDGE = Math.max(48, Z.gl.view.halfW + 5); // how far to each side the ground is drawn
+  const CHUNK = 20; // tile rows per mesh
   const rnd = (a, b, c = 0) => Z.hash(a, b, seed * 97 + c);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const chunks = new Map();
+  const memo = make => {
+    const known = new Map();
+    return (i, j) => {
+      const key = i * 65536 + j;
+      let v = known.get(key);
+      if (v === undefined) known.set(key, v = make(i, j));
+      return v;
+    };
+  };
 
-  // ---- Noise ---------------------------------------------------------------
   function noise(x, y, k) {
     const i = Math.floor(x), j = Math.floor(y);
     let u = x - i, v = y - j;
@@ -32,7 +42,7 @@ Z.makeTerrain = level => {
     const a = rnd(i, j, k), b = rnd(i + 1, j, k), c = rnd(i, j + 1, k), d = rnd(i + 1, j + 1, k);
     return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
   }
-  const layered = (x, y, size, k) => noise(x / size, y / size, k) * 0.62 + noise(x / size * 2.3, y / size * 2.3, k + 1) * 0.27 + noise(x / size * 5, y / size * 5, k + 2) * 0.11;
+  const layered = (x, y, size, k) => noise(x / size, y / size, k) * 0.68 + noise(x / size * 2.3, y / size * 2.3, k + 1) * 0.32;
 
   // ---- The lie of the land -------------------------------------------------
   // level.land is [distance, ruggedness 0-1] keyframes.
@@ -45,381 +55,300 @@ Z.makeTerrain = level => {
     return L[L.length - 1][1];
   }
   // Winding routes that are always kept clear of peaks: one on a narrow field,
-  // two on a wide one, so mountains fork the way instead of funnelling it.
+  // two on a wide one, so peaks fork the way instead of funnelling it.
   const routeCount = FW >= 16 ? 2 : 1;
   function route(k, Y) {
     const reach = FW - 5, p = seed * 1.7 + k * 2.6;
     return clamp(Math.sin(Y / (41 - k * 9) + p) * reach * 0.62 + Math.sin(Y / (17 + k * 4) + p * 2) * reach * 0.26, -reach, reach);
   }
-  const clearance = (k, Y) => 4.4 + noise(Y / 19, k * 7.7, 60) * 2.6;
+  const clearance = (k, Y) => 3.7 + noise(Y / 19, k * 7.7, 60) * 2;
   function nearestRoute(x, Y) {
     let best = route(0, Y);
     for (let k = 1; k < routeCount; k++) if (Math.abs(route(k, Y) - x) < Math.abs(best - x)) best = route(k, Y);
     return best;
   }
   const river = Y => Math.sin(Y / 47 + seed) * 13 + Math.sin(Y / 21 + seed * 3) * 5;
-  const riverDepth = (x, Y) => 3.2 + noise(Y / 15, 3, 61) * 2.6 - Math.abs(x - river(Y));
-  const road = Y => Math.sin(Y / 60 + seed * 2.2) * 17 + Math.sin(Y / 26 + seed) * 4;
 
-  // Peak values straight from the noise, before dead ends are closed.
-  const LAST = Math.ceil((level.length + 30) / CELL); // beyond this row lies the boss's open arena
-  const lanes = new Map(); // row -> extra ways through, as [x, half-width]
-  const natural = new Map(); // the slow part, kept because rows are read many times
-  function naturalPeaks(j) {
-    let out = natural.get(j);
-    if (out) return out;
-    const Y = j * CELL, rug = ruggedness(Y), arena = clamp((Y - level.length) / 25, 0, 1);
-    out = new Float32Array(HALF * 2 + 1);
-    for (let i = -HALF; i <= HALF; i++) {
-      const x = i * CELL;
-      const outside = clamp((Math.abs(x) - FW - 1) / 9, 0, 1); // the flanks are more mountainous
-      let v = (layered(x, Y, 15, 10) - (0.84 - 0.38 * rug - 0.25 * outside)) * 26;
-      for (let k = 0; k < routeCount; k++) v = Math.min(v, Math.abs(x - route(k, Y)) - clearance(k, Y));
-      if (Math.abs(x) < FW + 3) v = Math.min(v, 30 - arena * 32);
-      out[i + HALF] = v;
+  // ---- Cells ---------------------------------------------------------------
+  const cellX = (i, j) => (i - j) * CW, cellY = (i, j) => (i + j + 1) * CH; // centre
+  const cellAt = (x, Y) => [Math.floor((Y / CH + x / CW) / 2), Math.floor((Y / CH - x / CW) / 2)];
+  // Does a band of half-width `half` around x at height Y touch the cell?
+  const bandTouches = (i, j, x, Y, half) => {
+    const across = CW * (1 - Math.abs(Y - cellY(i, j)) / CH);
+    return across > 0 && Math.abs(x - cellX(i, j)) < half + across;
+  };
+
+  function naturalPeak(i, j) {
+    const x = cellX(i, j), Y = cellY(i, j);
+    if (Y > level.length + 6 && Math.abs(x) < FW + 5) return false; // the boss's open arena
+    const outside = clamp((Math.abs(x) - FW - 1) / 9, 0, 1); // the flanks are higher
+    if (layered(x, Y * 1.3, 16, 10) < 0.8 - 0.36 * ruggedness(Y) - 0.22 * outside) return false;
+    for (let k = 0; k < routeCount; k++) for (const dy of [-1.2, -0.6, 0, 0.6, 1.2]) {
+      if (bandTouches(i, j, route(k, Y + dy), Y + dy, clearance(k, Y + dy))) return false;
     }
-    natural.set(j, out);
-    return out;
+    return true;
   }
-  function rawPeaks(j) {
-    const cuts = lanes.get(j);
-    if (!cuts) return naturalPeaks(j);
-    const out = naturalPeaks(j).slice();
-    for (const [x, half] of cuts) for (let i = -HALF; i <= HALF; i++) out[i + HALF] = Math.min(out[i + HALF], Math.abs(i * CELL - x) - half);
-    return out;
-  }
-  // Gaps between mountains can look like a way through and then close up, or lead
-  // out of the field. Working back from the end of the zone finds every place you
-  // can't fly on from. Long dead ends are cut through to rejoin the main route;
-  // the short notches left over are filled with rock.
-  const REACH = Math.floor((FW - 0.9) / CELL); // outermost grid column you can fly along
-  const slip = j => (j & 1 ? 2 : 1); // how far sideways the plane can get, in columns per row
+  const changed = new Map(); // cells opened or filled below
+  const natural = memo(naturalPeak);
+  const isPeak = (i, j) => { const c = changed.get(i * 65536 + j); return c === undefined ? natural(i, j) : c; };
+  const solid = (x, Y) => { const [i, j] = cellAt(x, Y); return isPeak(i, j); };
+  const RAYS = Array.from({ length: 16 }, (_, i) => [Math.cos(i / 16 * Math.PI * 2), Math.sin(i / 16 * Math.PI * 2)]);
+  const near = (x, Y, r) => solid(x, Y) || RAYS.some(([cx, cy]) => solid(x + cx * r, Y + cy * r));
+
+  // Gaps between peaks can look like a way through and then close up, or lead out
+  // of the field. Working back from the end of the zone finds every place you can't
+  // fly on from. Long dead ends are cut through to rejoin the main route, and the
+  // short notches left over are filled in.
+  const LAST = level.length + 30, SIDE = Math.floor(FW - 0.9), COLS = SIDE * 2 + 1;
   function survey() {
-    const clear = [], leads = [];
-    const isClear = (j, i) => clear[j].has(i);
-    const steps = (j, i) => { // columns in row j + 1 that can be reached from column i
-      const to = [];
-      for (const s of [-1, 1]) for (let d = s < 0 ? 0 : 1; d <= slip(j) && isClear(j, i + s * d); d++) if (isClear(j + 1, i + s * d)) to.push(i + s * d);
+    // One point per unit. Clear means the plane fits there.
+    const wide = COLS + 2, rock = new Uint8Array(wide * (LAST + 3)), clear = new Uint8Array(COLS * (LAST + 1));
+    for (let Y = -1; Y <= LAST + 1; Y++) for (let c = 0; c < wide; c++) rock[(Y + 1) * wide + c] = solid(c - 1 - SIDE, Y) ? 1 : 0;
+    for (let Y = 0; Y <= LAST; Y++) for (let c = 0; c < COLS; c++) {
+      let n = 0;
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) n += rock[(Y + a) * wide + c + b];
+      clear[Y * COLS + c] = n && near(c - SIDE, Y, 0.9) ? 0 : 1;
+    }
+    const steps = (Y, c) => { // columns in the next row that can be reached from column c
+      const to = [], slip = Y & 1 ? 2 : 1;
+      for (const s of [-1, 1]) for (let d = s < 0 ? 0 : 1; d <= slip; d++) {
+        const n = c + s * d;
+        if (n < 0 || n >= COLS || !clear[Y * COLS + n]) break;
+        if (clear[(Y + 1) * COLS + n]) to.push(n);
+      }
       return to;
     };
-    for (let j = 0; j <= LAST; j++) {
-      const v = rawPeaks(j), open = i => v[i + HALF] <= 0;
-      clear[j] = new Set();
-      for (let i = -REACH; i <= REACH; i++) if (open(i) && open(i - 1) && open(i + 1)) clear[j].add(i);
-    }
-    leads[LAST] = clear[LAST];
-    for (let j = LAST - 1; j >= 0; j--) {
-      leads[j] = new Set();
-      for (const i of clear[j]) if (steps(j, i).some(k => leads[j + 1].has(k))) leads[j].add(i);
+    const leads = new Uint8Array(clear.length);
+    for (let c = 0; c < COLS; c++) leads[LAST * COLS + c] = clear[LAST * COLS + c];
+    for (let Y = LAST - 1; Y >= 0; Y--) for (let c = 0; c < COLS; c++) {
+      if (clear[Y * COLS + c] && steps(Y, c).some(n => leads[(Y + 1) * COLS + n])) leads[Y * COLS + c] = 1;
     }
     // Follow each dead end up to its tip, keeping count of how long it is.
-    const tips = [];
-    let length = new Map();
-    for (let j = 0; j < LAST; j++) {
-      const next = new Map();
-      for (const i of clear[j]) {
-        if (leads[j].has(i)) continue;
-        const n = (length.get(i) || 0) + 1, to = steps(j, i);
-        if (!to.length && n >= 3) tips.push({ i, j });
-        for (const k of to) if (!leads[j + 1].has(k)) next.set(k, Math.max(next.get(k) || 0, n));
-      }
-      length = next;
+    const tips = [], length = new Uint16Array(clear.length);
+    for (let Y = 0; Y < LAST; Y++) for (let c = 0; c < COLS; c++) {
+      const at = Y * COLS + c;
+      if (!clear[at] || leads[at]) continue;
+      const n = length[at] + 1, to = steps(Y, c);
+      if (!to.length && n >= 6) tips.push([c - SIDE, Y]);
+      for (const k of to) length[(Y + 1) * COLS + k] = Math.max(length[(Y + 1) * COLS + k], n);
     }
-    return { leads, tips };
+    return { clear, leads, tips };
   }
-  const { leads } = (() => {
+  // Every cell that touches a box around (x, Y).
+  function* cellsNear(x, Y, dx, dy) {
+    const s0 = Math.floor((Y - dy) / CH) - 2, s1 = Math.ceil((Y + dy) / CH) + 1;
+    for (let s = s0; s <= s1; s++) for (let d = Math.floor((x - dx) / CW) - 1; d <= Math.ceil((x + dx) / CW) + 1; d++) {
+      if (!((s + d) & 1)) yield [(s + d) / 2, (s - d) / 2];
+    }
+  }
+  (() => {
     let found = survey();
-    for (let pass = 0; pass < 10 && found.tips.length; pass++) {
+    for (let pass = 0; pass < 12 && found.tips.length; pass++) {
       let busyUntil = -1;
-      for (const { i, j } of found.tips) {
-        if (j < busyUntil) continue; // one cut per stretch, then look again
-        let x = i * CELL;
-        for (let k = j - 1; k <= LAST; k++) {
-          if (!lanes.has(k)) lanes.set(k, []);
-          lanes.get(k).push([x, 4 + noise(k / 5, i, 62) * 1.6]);
-          if (k > j + 1 && Math.abs(x - nearestRoute(x, k * CELL)) < 3) { busyUntil = k; break; }
-          x += clamp(nearestRoute(x, k * CELL) - x, -1.7, 1.7) + (noise(k / 3, i, 63) - 0.5) * 0.8;
+      for (const [tx, tY] of found.tips) {
+        if (tY < busyUntil) continue; // one cut per stretch, then look again
+        for (let x = tx, Y = tY - 1; Y <= LAST; Y++) {
+          for (const [i, j] of cellsNear(x, Y, 3, 1)) if (isPeak(i, j) && bandTouches(i, j, x, Y, 2.6)) changed.set(i * 65536 + j, false);
+          const to = nearestRoute(x, Y);
+          if (Y > tY + 2 && Math.abs(x - to) < 2) { busyUntil = Y; break; }
+          x += clamp(to - x, -0.7, 0.7);
         }
       }
       found = survey();
     }
-    return found;
-  })();
-  const isFilled = (j, i, v) => j >= 0 && j < LAST && Math.abs(i) <= REACH && v[i + HALF] <= 0 && ![-1, 0, 1].some(d => leads[j].has(i + d));
-  // One row of grid values for both upper layers.
-  const rows = new Map();
-  function row(j) {
-    let r = rows.get(j);
-    if (r) return r;
-    const Y = j * CELL, near = [j - 1, j, j + 1].map(rawPeaks);
-    // Rock here, whether from the noise or filled in? The filled edge carries on past the field.
-    const rock = (n, i) => near[n][i + HALF] > 0 || isFilled(j + n - 1, i, near[n]) || (Math.abs(i) > REACH && Math.abs(i) <= REACH + 3 && isFilled(j + n - 1, Math.sign(i) * REACH, near[n]));
-    r = { peak: near[1].slice(), shelf: new Float32Array(HALF * 2 + 1) };
-    for (let i = -HALF; i <= HALF; i++) {
-      const x = i * CELL;
-      let v = r.peak[i + HALF];
-      if (v <= 0 && Math.abs(i) < HALF && rock(1, i)) { // low at its edges, higher inside
-        let around = 0;
-        for (let n = 0; n < 3; n++) for (let d = -1; d <= 1; d++) if (rock(n, i + d)) around++;
-        v = 0.3 + (around / 9) ** 2 * 2.4 + noise(x / 5, Y / 5, 48);
+    const { clear, leads } = found;
+    for (let Y = 0; Y < level.length; Y++) for (let c = 0; c < COLS; c++) {
+      if (!clear[Y * COLS + c] || leads[Y * COLS + c]) continue;
+      const [i, j] = cellAt(c - SIDE, Y), x = cellX(i, j), mid = cellY(i, j);
+      if (isPeak(i, j)) continue;
+      let free = true;
+      for (let y = Math.max(0, Math.floor(mid - 4)); y <= Math.min(LAST, mid + 4) && free; y++) for (let k = 0; k < COLS; k++) {
+        if (leads[y * COLS + k] && Math.abs(k - SIDE - x) / (CW + 2) + Math.abs(y - mid) / (CH + 1.6) < 1) { free = false; break; }
       }
-      // Avoid exact zeros, which would make zero-length edges.
-      r.peak[i + HALF] = v || -0.01;
-      r.shelf[i + HALF] = Math.max(v + 3.6 + noise(x / 7, Y / 7, 14) * 4, (layered(x, Y, 19, 20) - 0.56) * 26) || -0.01;
+      if (free) changed.set(i * 65536 + j, true);
     }
-    rows.set(j, r);
-    return r;
-  }
+  })();
 
-  // Value at any point. Each grid square is two flat triangles, split the same
-  // way the mesh splits them.
-  const flipped = (i, j) => ((i + j) & 1) === 0;
-  function value(kind, x, Y) {
-    const gx = clamp(x / CELL, -HALF, HALF - 0.001), gy = Y / CELL;
-    const i = Math.floor(gx), j = Math.floor(gy), u = gx - i, v = gy - j;
-    const lo = row(j)[kind], hi = row(j + 1)[kind], n = i + HALF;
-    const a = lo[n], b = lo[n + 1], c = hi[n], d = hi[n + 1];
-    if (flipped(i, j)) return u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
-    return u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v;
+  // Raised walkways zigzag across the zone at each viaduct.
+  function onWalkway(i, j) {
+    const d = i - j, s = i + j, k = ((d % 8) + 8) % 8;
+    return level.viaducts.some(V => s === Math.round(V / CH / 2) * 2 + Math.abs(k - 4));
   }
-  function uphill(kind, x, Y) {
-    const gx = value(kind, x + 1.3, Y) - value(kind, x - 1.3, Y), gy = value(kind, x, Y + 1.3) - value(kind, x, Y - 1.3);
-    const len = Math.hypot(gx, gy) || 1;
-    return [gx / len, gy / len];
+  const wet = (i, j) => P.water && Math.abs(cellX(i, j) - river(cellY(i, j))) < 2.6 + noise(cellY(i, j) / 15, 3, 61) * 2.6;
+  const kind = memo((i, j) => {
+    if (isPeak(i, j)) return 'peak';
+    if (onWalkway(i, j)) return 'shelf';
+    if (wet(i, j)) return 'water';
+    if (layered(cellX(i, j), cellY(i, j) * 1.3, 17, 20) > 0.57) return 'shelf';
+    return rnd(i, j, 21) < 0.035 ? 'pit' : 'floor';
+  });
+  const BASE = { peak: 0, shelf: SHELF, floor: FLOOR, water: WATER, pit: PIT };
+
+  // What stands on each cell: a base height, plus maybe a ramp, tower or cone.
+  const cell = memo((i, j) => {
+    const type = kind(i, j), c = { type, z: BASE[type], ramp: 0, cone: 0, tower: -1, towerZ: 0 };
+    const luck = rnd(i, j, 22);
+    if (type === 'peak') {
+      // Steps above flight height stay well inside, so they never hide the real edge.
+      let deep = true;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (kind(i + a, j + b) !== 'peak') deep = false;
+      if (deep) c.z = STEP * Math.floor(noise(cellX(i, j) / 9, cellY(i, j) / 6, 23) * 2.6);
+      else if (luck < 0.1) c.cone = 1.9;
+    } else if (type === 'shelf') {
+      // Ramps run down towards the camera, where you can see them.
+      if (luck < 0.45 && kind(i - 1, j) === 'floor' && kind(i + 1, j) === 'shelf') c.ramp = 1;
+      else if (luck > 0.55 && kind(i, j - 1) === 'floor' && kind(i, j + 1) === 'shelf') c.ramp = 2;
+    } else if (type === 'floor') {
+      if (luck < 0.045) { c.z += 1.6; c.cone = 2.6; }
+      else if (luck < 0.15) { c.tower = Math.floor(rnd(i, j, 24) * 4); c.towerZ = FLOOR + 2 + rnd(i, j, 25) * 6; }
+    }
+    return c;
+  });
+  // Heights of a tile's corners, in the order (i, j), (i+1, j), (i+1, j+1), (i, j+1).
+  function corners(i, j) {
+    const c = cell(i >> 1, j >> 1), a = i & 1, b = j & 1;
+    if (c.ramp) {
+      const at = c.ramp === 1 ? [a, a + 1, a + 1, a] : [b, b, b + 1, b + 1];
+      return at.map(v => FLOOR + (SHELF - FLOOR) * v / 2);
+    }
+    const z = c.tower === a + b * 2 ? c.towerZ : c.z;
+    return [z, z, z, z];
+  }
+  function surface(x, Y) {
+    const u = (Y / TH + x / TW) / 2, v = (Y / TH - x / TW) / 2, i = Math.floor(u), j = Math.floor(v);
+    const [a, b, , d] = corners(i, j);
+    return a + (b - a) * (u - i) + (d - a) * (v - j);
   }
 
   // ---- Collision -----------------------------------------------------------
-  const RAYS = Array.from({ length: 12 }, (_, i) => [Math.cos(i / 12 * Math.PI * 2), Math.sin(i / 12 * Math.PI * 2)]);
   // Does a circle at world (x, Y) touch a peak? Returns the push that clears it.
   function hit(x, Y, r = 0) {
-    const centre = value('peak', x, Y) > 0;
+    const centre = solid(x, Y);
     if (!r) return centre ? { nx: 0, ny: 0, depth: 0 } : null;
     let sx = 0, sy = 0, count = centre ? 1 : 0;
-    for (const [cx, cy] of RAYS) if (value('peak', x + cx * r, Y + cy * r) > 0) { sx -= cx; sy -= cy; count++; }
+    for (const [cx, cy] of RAYS) if (solid(x + cx * r, Y + cy * r)) { sx -= cx; sy -= cy; count++; }
     if (!count) return null;
-    let len = Math.hypot(sx, sy);
-    if (centre || len < 0.3) { const g = uphill('peak', x, Y); sx = -g[0]; sy = -g[1]; len = 1; }
-    const nx = sx / len, ny = sy / len;
+    const len = Math.hypot(sx, sy);
+    let nx = sx / len, ny = sy / len;
+    if (centre || len < 0.3) { // no clear side: head for the nearest open air
+      [nx, ny] = [0, -1];
+      search: for (let d = 0.5; d < 9; d += 0.5) for (const [cx, cy] of RAYS) if (!solid(x + cx * d, Y + cy * d)) { nx = cx; ny = cy; break search; }
+    }
     let depth = 0.12;
-    const touching = d => value('peak', x + nx * d, Y + ny * d) > 0 || RAYS.some(([cx, cy]) => value('peak', x + nx * d + cx * r, Y + ny * d + cy * r) > 0);
-    while (depth < 4 && touching(depth)) depth += 0.12;
+    while (depth < 4 && near(x + nx * depth, Y + ny * depth, r)) depth += 0.12;
     return { nx, ny, depth };
   }
 
-  // ---- Heights below flight level ------------------------------------------
-  function groundCorner(i, j) {
-    const x = i * GROUND + (rnd(i, j, 22) - 0.5) * 1.9, Y = j * GROUND + (rnd(i, j, 23) - 0.5) * 1.9;
-    const wet = P.water && riverDepth(x, Y) > 0;
-    return [x, Y, wet ? WATER : FLOOR + (layered(x, Y, 12, 30) - 0.5) * P.relief + (rnd(i, j, 24) - 0.5) * 0.9, wet];
+  // ---- Places for things to stand or fly -----------------------------------
+  // Level, dry ground with room around it?
+  function buildable(x, Y, margin = 1.7) {
+    const z = surface(x, Y);
+    if (z !== FLOOR && z !== SHELF) return false;
+    return [[margin, 0], [-margin, 0], [0, margin], [0, -margin]].every(([cx, cy]) => surface(x + cx, Y + cy) === z);
   }
-  const shelfHeight = (x, Y) => SHELF + (noise(x / 6, Y / 6, 33) - 0.5) * 2.4;
-  function surface(x, Y) {
-    if (value('shelf', x, Y) > 0) return shelfHeight(x, Y);
-    const i = Math.floor(x / GROUND), j = Math.floor(Y / GROUND);
-    return Math.max(groundCorner(i, j)[2], groundCorner(i + 1, j)[2], groundCorner(i, j + 1)[2], groundCorner(i + 1, j + 1)[2]);
-  }
-  // Level, dry ground well away from cliffs?
-  function buildable(x, Y, margin = 2.2) {
-    if (P.water && riverDepth(x, Y) > -2) return false;
-    const here = value('shelf', x, Y) > 0;
-    for (const [cx, cy] of [[0, 0], [margin, 0], [-margin, 0], [0, margin], [0, -margin]]) {
-      if (value('peak', x + cx, Y + cy) > -0.8 || (value('shelf', x + cx, Y + cy) > 0) !== here) return false;
-    }
-    return true;
-  }
-  // Is the place where it appears at flight height within reach and clear of peaks?
+  // Can the camera see this spot, and can a plane fly over where it appears?
   function exposed(x, Y) {
-    const px = x * Z.CAM_HEIGHT / (Z.CAM_HEIGHT - surface(x, Y) - 0.5);
-    return Math.abs(px) <= FW - 0.9 && [0, -4].every(d => value('peak', px, Y + d) <= -0.8);
+    if (Math.abs(x) > FW - 0.9) return false;
+    const z = surface(x, Y);
+    for (const dx of [-1, 0, 1]) for (let up = 0.6; z + up < 4.5; up += 0.6) if (surface(x + dx, Y - 1 - up * TILT) > z + up) return false;
+    return [0, -4].every(d => !near(x, Y + z * TILT + d, 0.8));
   }
   // The nearest good spot to (x, Y) for something that stands on the ground.
   function site(x, Y) {
-    const limit = FW * 1.2;
-    for (let d = 0; d < 26; d += 1.3) for (const dy of [0, 3, -3]) for (const s of d ? [1, -1] : [1]) {
-      const tx = x + d * s;
-      if (Math.abs(tx) < limit && buildable(tx, Y + dy) && exposed(tx, Y + dy)) return { x: tx, Y: Y + dy };
+    for (const far of [0, 8, 14]) for (let d = 0; d < FW * 2; d += 1) for (const dy of [0, 2, -2, 4, -4, 6, -6]) for (const s of d ? [1, -1] : [1]) {
+      const tx = x + d * s, tY = Y + far + dy; // further along only if nothing nearer will do
+      if (Math.abs(tx) <= FW - 0.9 && buildable(tx, tY) && exposed(tx, tY)) return { x: tx, Y: tY };
     }
     return { x: nearestRoute(x, Y), Y };
   }
   // Keep a flyer that travels with the terrain out over open air.
   function airway(x, Y, sway = 0) {
     for (const dy of [0, 5]) for (const dx of [-sway, 0, sway]) {
-      if (value('peak', x + dx, Y + dy) > -0.8) return { x: nearestRoute(x, Y), sway: Math.min(sway, 2.6) };
+      if (near(x + dx, Y + dy, 0.9)) return { x: nearestRoute(x, Y), sway: Math.min(sway, 2.6) };
     }
     return { x, sway };
   }
   // The open gap around the nearest route, for gates.
   function gap(x, Y) {
     const c = nearestRoute(x, Y);
-    const reach = s => { let d = 2; while (d < 9 && value('peak', c + s * d, Y) <= 0) d += 0.2; return c + s * d; };
+    const reach = s => { let d = 2; while (d < 9 && !solid(c + s * d, Y)) d += 0.2; return c + s * d; };
     return [reach(-1), reach(1)];
   }
 
   // ---- Meshes --------------------------------------------------------------
-  function buildChunk(c) {
-    const out = [];
-    const Y0 = c * CHUNK, Y1 = Y0 + CHUNK;
-    const pick = (list, a, b) => list[Math.floor(rnd(Math.round(a), Math.round(b), 30) * list.length)];
-
-    function tri(a, b, d, hex, shade = 1) {
-      const u0 = b[0] - a[0], u1 = b[1] - a[1], u2 = b[2] - a[2], v0 = d[0] - a[0], v1 = d[1] - a[1], v2 = d[2] - a[2];
-      let nx = u1 * v2 - u2 * v1, ny = u2 * v0 - u0 * v2, nz = u0 * v1 - u1 * v0;
-      const len = Math.hypot(nx, ny, nz);
-      if (len < 1e-6) return;
-      const k = (nz < 0 ? -1 : 1) / len;
-      nx *= k; ny *= k; nz *= k;
-      const col = Z.rgb(hex), r = col[0] * shade, g = col[1] * shade, bl = col[2] * shade;
-      out.push(a[0], a[1], a[2], nx, ny, nz, r, g, bl, b[0], b[1], b[2], nx, ny, nz, r, g, bl, d[0], d[1], d[2], nx, ny, nz, r, g, bl);
+  function buildChunk(n) {
+    const out = [], line = Z.rgb(P.line);
+    // Colours are painted flat: every face uses the normal that the light hits squarely.
+    const vertex = (p, r, g, b) => out.push(p[0], p[1], p[2], -0.51, 0.41, 0.756, r, g, b);
+    function face(points, c, shade) {
+      const k = shade / 1.12, r = c[0] * k, g = c[1] * k, b = c[2] * k;
+      for (let i = 2; i < points.length; i++) { vertex(points[0], r, g, b); vertex(points[i - 1], r, g, b); vertex(points[i], r, g, b); }
     }
-    const quad = (a, b, d, e, hex, shade) => { tri(a, b, d, hex, shade); tri(a, d, e, hex, shade); };
+    const at = (i, j, z) => [(i - j) * TW, (i + j) * TH, z];
+    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-    // Light comes from the upper left, so high ground shades what lies to its lower right.
-    function shadow(x, Y, onShelf) {
-      if (value('peak', x - 2.6, Y + 2.2) > 0 || value('peak', x - 5, Y + 4.2) > 0) return 0.62;
-      if (!onShelf && value('shelf', x - 2.4, Y + 2) > 0) return 0.76;
+    // Light comes from the left, so tall things shade what lies to their right.
+    function lit(x, Y, z) {
+      for (let d = 1; d <= 5; d++) if (surface(x - d * 1.5, Y + d * 0.3) > z + 0.4 + d * 1.5) return 0.52;
       return 1;
     }
+    // A vertical wall under one tile edge, from its top (pt, qt) to its foot (pz, qz):
+    // two painted stripes on a dark backing.
+    function wall(pt, qt, pz, qz, color, shade) {
+      const pb = [pt[0], pt[1], pz], qb = [qt[0], qt[1], qz];
+      face([pt, qt, qb, pb], line, shade);
+      const top = t => mix(pt, qt, t), foot = t => mix(pb, qb, t), lift = p => [p[0], p[1] - 0.02, p[2]];
+      face([top(0.07), top(0.93), foot(0.93), foot(0.07)].map(lift), color, shade);
+    }
+    const bright = Z.rgb(P.wall[0]), dark = Z.rgb(P.wall[1]), rim = Z.rgb(P.rim), white = Z.rgb('#f4f6fa');
 
-    // Valley floor and river
-    for (let j = Y0 / GROUND; j < Y1 / GROUND; j++) for (let i = -Math.ceil(EDGE / GROUND); i < Math.ceil(EDGE / GROUND); i++) {
-      const a = groundCorner(i, j), b = groundCorner(i + 1, j), d = groundCorner(i, j + 1), e = groundCorner(i + 1, j + 1);
-      (((i + j) & 1) ? [[a, b, d], [b, e, d]] : [[a, b, e], [a, e, d]]).forEach((t, k) => {
-        const x = (t[0][0] + t[1][0] + t[2][0]) / 3, Y = (t[0][1] + t[1][1] + t[2][1]) / 3;
-        const wet = t[0][3] && t[1][3] && t[2][3], bank = !wet && (t[0][3] || t[1][3] || t[2][3]);
-        tri(t[0], t[1], t[2], pick(wet ? P.water : bank ? P.bank : P.ground, i * 2 + k, j), shadow(x, Y, false));
+    for (let s = n * CHUNK; s < (n + 1) * CHUNK; s++) for (let d = -Math.ceil(EDGE / TW); d <= EDGE / TW; d++) {
+      if ((s + d) & 1) continue;
+      const i = (s + d) / 2, j = (s - d) / 2, c = cell(i >> 1, j >> 1), z = corners(i, j);
+      const p = [at(i, j, z[0]), at(i + 1, j, z[1]), at(i + 1, j + 1, z[2]), at(i, j + 1, z[3])];
+      const x = d * TW, Y = (s + 1) * TH, mid = (z[0] + z[2]) / 2;
+      const shade = lit(x, Y, mid);
+
+      // Top: a tile inset on a dark backing, which shows through as the grid.
+      const m = [x, Y, mid + 0.02], inset = c.type === 'peak' ? 0.94 : 0.92;
+      face(p, line, shade);
+      let list = P[c.type === 'peak' ? 'top' : c.type === 'shelf' ? 'mid' : c.type === 'water' ? 'water' : c.type === 'pit' ? 'pit' : 'ground'];
+      if (c.type === 'floor' && c.tower < 0 && !c.cone && noise(x / 9, Y / 6, 51) > 0.74) list = P.accent;
+      const slope = c.ramp === 1 ? 1.18 : c.ramp === 2 ? 0.8 : 1; // ramps catch the light like walls do
+      face(p.map(q => { const r = mix(m, q, inset); return [r[0], r[1], r[2] + 0.02]; }), Z.rgb(list[Math.floor(rnd(i, j, 30) * list.length)]), shade * slope);
+
+      // Walls. Only the two faces towards the camera can be seen.
+      const right = corners(i, j - 1), left = corners(i - 1, j);
+      if (z[0] > right[3] || z[1] > right[2]) wall(p[0], p[1], Math.min(z[0], right[3]), Math.min(z[1], right[2]), dark, 1);
+      if (z[0] > left[1] || z[3] > left[2]) wall(p[0], p[3], Math.min(z[0], left[1]), Math.min(z[3], left[2]), bright, lit(x - TW, Y - TH, (z[0] + left[1]) / 2));
+
+      // The bright rim marks exactly where a peak becomes solid.
+      if (c.type === 'peak') [[i, j - 1], [i + 1, j], [i, j + 1], [i - 1, j]].forEach(([a, b], k) => {
+        if (isPeak(a >> 1, b >> 1)) return;
+        const q = p[k], r = p[(k + 1) % 4], up = v => [v[0], v[1], v[2] + 0.06];
+        face([q, r, mix(r, m, 0.2), mix(q, m, 0.2)].map(up), rim, 1);
       });
-    }
 
-    // Shelves and peaks: fill the inside of each field and hang cliffs from its edge.
-    function layer(kind, height, colors, cliff, rim, rimWidth) {
-      // Scatter points well inside the edge so the facets don't line up in a grid.
-      const inside = p => {
-        const loose = clamp((p.v - 1) / 2, 0, 1) * 1.7, i = Math.round(p.x / CELL), j = Math.round(p.Y / CELL);
-        const x = p.x + (rnd(i, j, 45) - 0.5) * loose, Y = p.Y + (rnd(i, j, 46) - 0.5) * loose;
-        return { x, Y, z: height(x, Y, p.v) };
-      };
-      const edgePoint = (p, q) => { // where the field crosses zero between two grid points
-        const t = p.v / (p.v - q.v), x = p.x + (q.x - p.x) * t, Y = p.Y + (q.Y - p.Y) * t;
-        return { x, Y, edge: true, z: height(x, Y, 0), up: uphill(kind, x, Y) };
-      };
-      for (let j = Y0 / CELL; j < Y1 / CELL; j++) {
-        const lo = row(j)[kind], hi = row(j + 1)[kind];
-        for (let i = -HALF; i < HALF; i++) {
-          const n = i + HALF;
-          if (lo[n] <= 0 && lo[n + 1] <= 0 && hi[n] <= 0 && hi[n + 1] <= 0) continue;
-          const at = (ii, jj, v) => ({ x: ii * CELL, Y: jj * CELL, v });
-          const a = at(i, j, lo[n]), b = at(i + 1, j, lo[n + 1]), d = at(i, j + 1, hi[n]), e = at(i + 1, j + 1, hi[n + 1]);
-          (flipped(i, j) ? [[a, b, d], [b, e, d]] : [[a, b, e], [a, e, d]]).forEach((t, half) => {
-            const poly = [];
-            for (let k = 0; k < 3; k++) {
-              const p = t[k], q = t[(k + 1) % 3];
-              if (p.v > 0) poly.push(inside(p));
-              if (p.v > 0 !== q.v > 0) poly.push(edgePoint(p, q));
-            }
-            if (poly.length < 3) return;
-            const pt = p => [p.x, p.Y, p.z], hex = pick(colors, i * 2 + half, j + (kind === 'peak' ? 500 : 900));
-            const mx = (t[0].x + t[1].x + t[2].x) / 3, mY = (t[0].Y + t[1].Y + t[2].Y) / 3;
-            const shade = kind === 'shelf' ? shadow(mx, mY, true) : 1;
-            for (let k = 2; k < poly.length; k++) tri(pt(poly[0]), pt(poly[k - 1]), pt(poly[k]), hex, shade);
-            const [p, q] = poly.filter(o => o.edge);
-            if (!q) return;
-            const inner = o => [o.x + o.up[0] * rimWidth, o.Y + o.up[1] * rimWidth, o.z + 0.1];
-            const lip = o => [o.x, o.Y, o.z + 0.1];
-            quad(lip(p), lip(q), inner(q), inner(p), rim, shade);
-            for (let s = 1; s < cliff.length; s++) {
-              const drop = (o, [d0, dz]) => {
-                const rough = 0.75 + rnd(Math.round(o.x * 9), Math.round(o.Y * 9), s) * 0.5;
-                return [o.x - o.up[0] * d0 * rough, o.Y - o.up[1] * d0 * rough, o.z + dz];
-              };
-              // Both points derive their roughness from position, so neighbours always meet.
-              const top = s === 1 ? pt : o => { const r = 0.75 + rnd(Math.round(o.x * 9), Math.round(o.Y * 9), s - 1) * 0.5; return [o.x - o.up[0] * cliff[s - 1][0] * r, o.Y - o.up[1] * cliff[s - 1][0] * r, o.z + cliff[s - 1][1]]; };
-              quad(top(p), top(q), drop(q, cliff[s]), drop(p, cliff[s]), P.wall[(s + (rnd(i, j, 41) > 0.7 ? 1 : 0)) % P.wall.length], shade);
-            }
-          });
+      // A faceted cone in the middle of the cell.
+      if (c.cone && (i & 1) && (j & 1)) {
+        const cx = x, cy = Y - TH, z0 = c.z + 0.05, R = 0.66;
+        const ring = (a, r, h) => [cx + Math.cos(a) * CW * r, cy + Math.sin(a) * CH * r, z0 + h];
+        for (let k = 0; k < 10; k++) {
+          const a = k / 10 * 6.2832, b = (k + 1) / 10 * 6.2832, side = 0.74 - 0.38 * Math.cos((a + b) / 2);
+          const lower = [ring(a, R, 0), ring(b, R, 0), ring(b, R * 0.55, c.cone * 0.6), ring(a, R * 0.55, c.cone * 0.6)];
+          face(lower, white, side * 0.92);
+          face([lower[3], lower[2], [cx, cy, z0 + c.cone]], white, side);
         }
-      }
-    }
-    layer('shelf', shelfHeight, P.mid, [[0, 0], [0.5, -3.2], [1.2, -3.8], [2, -11]], P.midRim, 0.22);
-    // Peaks keep rising from their rim into ridges.
-    const peakHeight = (x, Y, v) => (v <= 0 ? 0 : Math.min(5.5, v * 0.5) * (0.45 + noise(x / 4, Y / 4, 35) * 1.1));
-    layer('peak', peakHeight, P.top, [[0, 0], [0.45, -2.8], [1.25, -3.3], [1.7, -7], [2.5, -7.5], [3.4, -19]], P.rim, 0.36);
-
-    // ---- Landmarks
-    function box(x, Y, w, h, z0, z1, hex, turn = 0, shade = 1) {
-      const cs = Math.cos(turn), sn = Math.sin(turn);
-      const p = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => [x + (a * cs - b * sn) / 2, Y + (a * sn + b * cs) / 2]);
-      for (let k = 0; k < 4; k++) { const q = (k + 1) % 4; quad([...p[k], z0], [...p[q], z0], [...p[q], z1], [...p[k], z1], hex, shade * 0.62); }
-      quad([...p[0], z1], [...p[1], z1], [...p[2], z1], [...p[3], z1], hex, shade);
-    }
-    function cone(x, Y, r, z0, z1, sides, hex, shade = 1, lean = 0) {
-      for (let k = 0; k < sides; k++) {
-        const p = k / sides * 6.283 + x, q = (k + 1) / sides * 6.283 + x;
-        tri([x + Math.cos(p) * r, Y + Math.sin(p) * r, z0], [x + Math.cos(q) * r, Y + Math.sin(q) * r, z0], [x + lean, Y + lean * 0.6, z1], hex, shade);
-      }
-    }
-    const D = P.decor;
-    const LANDMARKS = {
-      scrub(x, Y, z, s, h) { for (let k = 0; k < 4; k++) cone(x + (h(k) - 0.5) * 4, Y + (h(k + 9) - 0.5) * 4, 0.35 + h(k + 5) * 0.4, z - 0.3, z + 0.7, 5, D.plant, s); },
-      pines(x, Y, z, s, h) { for (let k = 0; k < 6; k++) cone(x + (h(k) - 0.5) * 6, Y + (h(k + 9) - 0.5) * 6, 0.6 + h(k + 5) * 0.4, z - 0.4, z + 2.4, 5, D.plant, s * (0.85 + h(k + 3) * 0.3)); },
-      spires(x, Y, z, s, h) { for (let k = 0; k < 4; k++) cone(x + (h(k) - 0.5) * 4, Y + (h(k + 9) - 0.5) * 4, 0.5 + h(k + 5) * 0.6, z - 0.5, z + 1.5 + h(k + 2) * 2.5, 4, D.stone, s, h(k + 4) - 0.5); },
-      crater(x, Y, z, s, h) {
-        const r = 1.8 + h(1) * 1.4;
-        for (let k = 0; k < 9; k++) {
-          const p = k / 9 * 6.283, q = (k + 1) / 9 * 6.283, at = (a, m, zz) => [x + Math.cos(a) * r * m, Y + Math.sin(a) * r * m, zz];
-          quad(at(p, 1.35, z), at(q, 1.35, z), at(q, 1, z + 0.6), at(p, 1, z + 0.6), D.stone, s);
-          quad(at(p, 1, z + 0.6), at(q, 1, z + 0.6), at(q, 0.55, z + 0.05), at(p, 0.55, z + 0.05), D.stone, s * 0.5);
-          tri(at(p, 0.55, z + 0.05), at(q, 0.55, z + 0.05), [x, Y, z + 0.05], D.stone, s * 0.35);
-        }
-      },
-      town(x, Y, z, s, h) {
-        const turn = h(20) * 1.5;
-        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-          const k = a * 3 + b + 10;
-          if (h(k) < 0.22) continue;
-          const px = a * 2.2, py = b * 2.2, tall = 0.6 + h(k + 11) * D.tall;
-          box(x + px * Math.cos(turn) - py * Math.sin(turn), Y + px * Math.sin(turn) + py * Math.cos(turn), 1.2 + h(k + 3) * 0.6, 1.2 + h(k + 6) * 0.6, z - 0.8, z + tall, h(k + 2) > 0.5 ? D.wall : D.roof, turn, s);
-        }
-      },
-    };
-    const STEP = 7;
-    for (let j = Math.ceil(Y0 / STEP); j * STEP < Y1; j++) for (let i = 2 - Math.ceil(EDGE / STEP); i <= Math.ceil(EDGE / STEP) - 2; i++) {
-      const h = k => rnd(i * 31 + k, j, 80);
-      if (h(50) > 0.62) continue;
-      const x = i * STEP + (h(51) - 0.5) * 5, Y = j * STEP + (h(52) - 0.5) * 5;
-      if (!buildable(x, Y, 2.6) || Math.abs(x - road(Y)) < 3.4) continue;
-      const settled = noise(x / 26, Y / 26, 90) > 0.62;
-      LANDMARKS[settled ? 'town' : D.kinds[Math.floor(h(53) * D.kinds.length)]](x, Y, surface(x, Y), shadow(x, Y, value('shelf', x, Y) > 0), h);
-    }
-
-    // A road that keeps to the valley floor and passes under the shelves.
-    if (D.road) for (let Y = Y0; Y < Y1; Y += 2) {
-      const a = road(Y), b = road(Y + 2);
-      if (P.water && (riverDepth(a, Y) > -0.5 || riverDepth(b, Y + 2) > -0.5)) { box((a + b) / 2, Y + 1, 2.2, 2.6, -15, -14.4, D.wall); continue; }
-      const za = surface(a, Y), zb = surface(b, Y + 2);
-      if (Math.abs(za - zb) > 3) continue;
-      const s = shadow(a, Y, false);
-      quad([a - 0.9, Y, za + 0.25], [a + 0.9, Y, za + 0.25], [b + 0.9, Y + 2, zb + 0.25], [b - 0.9, Y + 2, zb + 0.25], D.road, s);
-      if ((Y / 2) & 1) quad([a - 0.1, Y, za + 0.35], [a + 0.1, Y, za + 0.35], [b + 0.1, Y + 1.2, zb + 0.35], [b - 0.1, Y + 1.2, zb + 0.35], P.midRim, s);
-    }
-
-    // Viaducts stride across the whole valley between the peaks.
-    for (const V of level.viaducts) {
-      if (V < Y0 || V >= Y1) continue;
-      for (let x = -EDGE; x < EDGE; x += 5) {
-        box(x + 2.5, V, 5, 2, -6.6, -5.7, D.wall, 0, shadow(x + 2.5, V, true));
-        box(x + 2.5, V + 0.85, 5, 0.25, -5.7, -5.3, D.roof);
-        box(x + 2.5, V - 0.85, 5, 0.25, -5.7, -5.3, D.roof);
-        box(x, V, 0.8, 1.4, -18, -6.6, D.stone);
       }
     }
     return Z.gl.mesh(out);
   }
 
+  const chunks = new Map();
   function draw(dist, view) {
-    // The ground is further away than flight height, so more of it is visible.
-    const reach = (Z.CAM_HEIGHT + 18) / Z.CAM_HEIGHT;
-    const from = Math.floor((dist + view.camY - view.halfH * reach - 3) / CHUNK);
-    const to = Math.floor((dist + view.camY + view.halfH * reach + 3) / CHUNK);
+    // Low ground is drawn further down the screen, so look further ahead for it.
+    const rows = Y => Math.floor(Y / TH / CHUNK);
+    const from = rows(dist + view.bottom - 6), to = rows(dist + view.top - PIT * TILT + 2);
     for (const [c, m] of chunks) if (c < from || c > to + 1) { Z.gl.free(m); chunks.delete(c); }
     for (let c = from; c <= to; c++) {
       if (!chunks.has(c)) chunks.set(c, buildChunk(c));
@@ -430,7 +359,8 @@ Z.makeTerrain = level => {
   }
 
   return {
-    hit, value, surface, buildable, site, airway, gap, nearestRoute, draw,
+    hit, solid, surface, buildable, exposed, site, airway, gap, nearestRoute, draw,
+    DEEPEST: FLOOR, // lowest ground that anything stands on
     dispose() { for (const m of chunks.values()) Z.gl.free(m); chunks.clear(); },
   };
 };

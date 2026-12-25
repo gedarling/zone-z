@@ -151,10 +151,10 @@
     if (drift > L.length) drift = 0;
     view.camX = 0;
     Z.gl.begin(0, view.camY, Z.rgb(L.palette.clear));
-    Z.gl.fog(Z.rgb(L.palette.fog), 0.55);
+    Z.gl.fog(Z.rgb(L.palette.fog), 0.5);
     backdrop.draw(drift, view);
     Z.gl.fog([0, 0, 0], 0);
-    Z.gl.clearDepth();
+    Z.gl.overhead(0, view.camY);
     const wide = view.halfW > view.halfH;
     if (mode === 'title' || wide) {
       // Fit the plane and its drones into the open space between the panels.

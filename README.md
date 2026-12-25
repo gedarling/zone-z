@@ -33,7 +33,7 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 |---|---|
 | `js/data.js` | Weapons, shop prices, enemy stats and the three zones |
 | `js/game.js` | The flight: player, enemy behavior, bosses, bullets, pickups, drawing |
-| `js/terrain.js` | The landscape in four layers, its landmarks, and collision with peaks |
+| `js/terrain.js` | The tiled blocks, ramps and towers, and collision with peaks |
 | `js/models.js` | Aircraft and buildings, built from facets in code |
 | `js/gl.js` | Small WebGL renderer |
 | `js/ui.js` | Saved progress, hangar, results, in-flight display |
@@ -44,8 +44,8 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 
 Add an entry to `Z.LEVELS` in `js/data.js`:
 
-- `land` is a list of `[distance, ruggedness]`. 0 is open country and 1 is dense mountains. A clear route is always kept, and wide screens get two.
-- `seed` picks a different landscape, and `viaducts` lists where bridges cross it.
+- `land` is a list of `[distance, ruggedness]`. 0 is open country and 1 is dense peaks. A clear route is always kept, and wide screens get two.
+- `seed` picks a different landscape, and `viaducts` lists where raised walkways zigzag across it.
 - `script` lists what appears and where. `one` places a single enemy, `line` a row, and `stream` a column. `x` runs from -12 to 12 and stretches to fit wide screens. `gift` makes an enemy drop a chosen power-up.
 - `target` is the zone's objective, and `boss` names an entry in `Z.ENEMIES`.
 
