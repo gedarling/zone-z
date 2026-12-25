@@ -39,6 +39,7 @@
     <div class="options">
       <button class="quiet" data-toggle="sound" type="button"></button>
       <button class="quiet" data-toggle="autofire" type="button"></button>
+      <button class="quiet" id="reset-open" type="button">Reset progress</button>
     </div>
   </div>
   <dl class="keys">
@@ -90,6 +91,15 @@
     <ul id="ledger"></ul>
     <p class="total"><span>Earned</span><span id="result-total" class="num"></span></p>
     <button class="primary" id="to-hangar" type="button">Continue to hangar</button>
+  </div>
+</section>
+
+<section id="reset" class="screen modal" role="alertdialog" aria-labelledby="reset-title" aria-describedby="reset-text" hidden>
+  <div class="panel">
+    <h2 id="reset-title">Reset progress?</h2>
+    <p id="reset-text">This erases your credits, upgrades, unlocked zones and completed objectives. You can't undo it. Your sound and auto-fire settings stay as they are.</p>
+    <button class="primary" id="reset-cancel" type="button">Keep my progress</button>
+    <button class="quiet danger" id="reset-confirm" type="button">Erase and start over</button>
   </div>
 </section>
 

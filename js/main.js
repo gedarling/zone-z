@@ -46,6 +46,7 @@
       if (e.code === 'KeyE' || e.code === 'KeyC') Z.game.dive();
       if (e.code === 'Escape' || e.code === 'KeyP') pause();
     } else if (mode === 'paused' && !e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) resume();
+    else if (e.code === 'Escape' && !$('reset').hidden) closeReset();
   });
   addEventListener('keyup', e => held.delete(e.code));
 
@@ -108,6 +109,11 @@
 
   $('play').onclick = () => go('hangar');
   $('to-title').onclick = () => go('title');
+  // The question sits over the title screen, so the mode stays the same.
+  const closeReset = () => { show('title'); if (!$('reset-open').hidden) $('reset-open').focus(); };
+  $('reset-open').onclick = () => show('reset');
+  $('reset-cancel').onclick = closeReset;
+  $('reset-confirm').onclick = () => { Z.ui.reset(); closeReset(); };
   $('launch').onclick = launch;
   $('pause').onclick = pause;
   $('resume').onclick = resume;

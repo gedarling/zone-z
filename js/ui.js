@@ -20,6 +20,13 @@ Z.save = (() => {
   return {
     data,
     write() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* storage blocked */ } },
+    started: () => data.credits > 0 || data.unlocked > 1 || Object.values(data.upgrades).some(Boolean) || Object.keys(data.earned).length > 0,
+    // Back to a new game. Settings are kept, and `data` stays the same object because others hold on to it.
+    reset() {
+      const { sound, autofire } = data;
+      Object.assign(data, fresh(), { sound, autofire });
+      this.write();
+    },
   };
 })();
 
@@ -33,7 +40,7 @@ Z.ui = (() => {
     if (text !== undefined) n.textContent = text;
     return n;
   };
-  const SCREENS = ['title', 'hangar', 'paused', 'result', 'nogl'];
+  const SCREENS = ['title', 'hangar', 'paused', 'result', 'reset', 'nogl'];
   let zone = Math.min(save.unlocked, Z.LEVELS.length) - 1;
 
   // Show one screen (or none, in flight) and put focus on its main button.
@@ -41,6 +48,7 @@ Z.ui = (() => {
     for (const s of SCREENS) $(s).hidden = s !== name;
     $('hud').hidden = !(name === null || name === 'paused');
     if (name === 'hangar') drawHangar();
+    if (name === 'title') $('reset-open').hidden = !Z.save.started();
     if (name) {
       $(name).scrollTop = 0;
       $(name).querySelector('.primary')?.focus({ preventScroll: true });
@@ -110,6 +118,11 @@ Z.ui = (() => {
       return li;
     }));
     $('launch').textContent = 'Launch';
+  }
+
+  function reset() {
+    Z.save.reset();
+    zone = 0;
   }
 
   // ---- Results -------------------------------------------------------------
@@ -195,5 +208,5 @@ Z.ui = (() => {
     }
   }
 
-  return { $, show, settle, banner, toast, hud, drawToggles, get zone() { return zone; } };
+  return { $, show, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; } };
 })();

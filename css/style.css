@@ -68,6 +68,8 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
   background: rgba(14, 17, 24, .72);
 }
 .quiet:hover { border-color: var(--dim); }
+.danger { color: #ff8a7d; border-color: var(--red); }
+.danger:hover { background: var(--red); color: var(--ink); border-color: var(--red); }
 
 /* ---- Screens ---- */
 .screen {
@@ -101,7 +103,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 }
 #title .menu { margin-top: auto; display: grid; gap: 12px; justify-items: center; }
 #title .primary { min-width: 260px; }
-.options { display: flex; gap: 12px; }
+.options { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; padding: 10px 18px; background: rgba(14, 17, 24, .72); }
 .keys div { display: flex; gap: 8px; }
 .keys dt { color: var(--dim); }
@@ -170,7 +172,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .modal { display: flex; background: rgba(14, 17, 24, .6); }
 .modal .panel { margin: auto; width: min(440px, 100%); display: grid; gap: 12px; padding: 28px; }
 .modal h2 { font-size: 38px; }
-#result-text { color: var(--dim); }
+#result-text, #reset-text { color: var(--dim); }
 #ledger li, .total { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 #ledger .missed { color: #8f99af; }
 .total { border: 0; font-size: 24px; font-weight: 700; }

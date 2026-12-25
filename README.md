@@ -52,4 +52,4 @@ Add an entry to `Z.LEVELS` in `js/data.js`:
 
 A new enemy needs stats in `Z.ENEMIES`, a model in `js/models.js`, and a function in `BRAINS` in `js/game.js`, all under the same name.
 
-Progress is saved in the browser under the `zone-z-save` key in local storage.
+Progress is saved in the browser under the `zone-z-save` key in local storage. **Reset progress** on the title screen erases it.
