@@ -14,8 +14,18 @@ Z.hash = (a, b = 0, c = 0) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
+// What gives each zone its character. `grain` is how wide and long the blocks run.
+Z.THEMES = {
+  // Long walls.
+  canyon: { grain: [10, 40] },
+  // Scattered bergs.
+  floes: { grain: [9, 10] },
+  // Bunkers and straight lanes, the same on both sides.
+  fortress: { mirror: true },
+};
+
 Z.makeTerrain = level => {
-  const { palette: P, seed } = level;
+  const { palette: P, seed } = level, theme = Z.THEMES[level.theme];
   const FW = Z.FIELD_W;
   const GROUND = -10, WATER = -12;
   const TILE = 2, CELL = TILE * 2, CHUNK = 10; // CHUNK is in tiles
@@ -54,12 +64,17 @@ Z.makeTerrain = level => {
   }
   // Winding routes that are always kept clear: one on a narrow field, two on a
   // wide one, so blocks fork the way instead of funnelling it.
-  const routeCount = FW >= 16 ? 2 : 1;
+  const routeCount = FW >= 16 || theme.mirror ? 2 : 1;
+  const ease = t => t * t * (3 - 2 * t);
   function route(k, Y) {
+    if (theme.mirror) { // two straight lanes that jog in and out together
+      const far = s => rnd(s, 0, 80) * Math.min(FW - 3.5, 18), s = Math.floor(Y / 44), t = clamp((Y / 44 - s) * 44 / 28, 0, 1);
+      return (k ? -1 : 1) * (far(s - 1) + (far(s) - far(s - 1)) * ease(t));
+    }
     const reach = FW - 5, p = seed * 1.7 + k * 2.6;
     return clamp(Math.sin(Y / (41 - k * 9) + p) * reach * 0.62 + Math.sin(Y / (17 + k * 4) + p * 2) * reach * 0.26, -reach, reach);
   }
-  const clearance = (k, Y) => 3.7 + noise(Y / 19, k * 7.7, 60) * 2;
+  const clearance = (k, Y) => 3.7 + (theme.mirror ? 0.3 : noise(Y / 19, k * 7.7, 60) * 2);
   function nearestRoute(x, Y) {
     let best = route(0, Y);
     for (let k = 1; k < routeCount; k++) if (Math.abs(route(k, Y) - x) < Math.abs(best - x)) best = route(k, Y);
@@ -69,19 +84,26 @@ Z.makeTerrain = level => {
 
   // ---- Blocks --------------------------------------------------------------
   const mid = i => (i + 0.5) * CELL;
+  const across = i => theme.mirror && i < 0 ? -1 - i : i; // the matching column on the right-hand side
   const bandTouches = (i, x, half) => Math.abs(x - mid(i)) < half + CELL / 2;
 
   const natural = memo((i, j) => {
     const x = mid(i), Y = mid(j);
     if (Y > level.length + 6 && Math.abs(x) < FW + 5) return false; // the boss's open arena
     const outside = clamp((Math.abs(x) - FW - 1) / 9, 0, 1); // the flanks are more built up
-    // Stretched along the direction of flight, so walls mostly run the way you are going.
-    const v = noise(x / 13, Y / 26, 10) * 0.7 + noise(x / 6, Y / 11, 11) * 0.3;
-    if (v < 0.8 - 0.36 * density(Y) - 0.22 * outside) return false;
+    if (theme.mirror) { // rectangular bunkers with streets between them, merging into solid walls
+      const a = across(i), thick = density(Y) + 0.25 * outside;
+      if (thick < 0.9 && (a % 4 === 3 || ((j % 6) + 6) % 6 === 5)) return false;
+      if (rnd(a >> 2, Math.floor(j / 6), 10) > thick * 0.85 + (thick >= 0.9 ? 0.15 : 0)) return false;
+    } else {
+      const [gx, gy] = theme.grain, v = noise(x / gx, Y / gy, 10) * 0.7 + noise(x / gx * 2.2, Y / gy * 2.4, 11) * 0.3;
+      if (v < 0.8 - 0.36 * density(Y) - 0.22 * outside) return false;
+    }
     for (let k = 0; k < routeCount; k++) for (const dy of [-2, -1, 0, 1, 2]) if (bandTouches(i, route(k, Y + dy), clearance(k, Y + dy))) return false;
     return true;
   });
   const changed = new Map(); // cells opened or filled below
+  const change = (i, j, v) => { changed.set(keyOf(i, j), v); if (theme.mirror) changed.set(keyOf(-1 - i, j), v); };
   const isBlock = (i, j) => { const c = changed.get(keyOf(i, j)); return c === undefined ? natural(i, j) : c; };
   // Is the corner of a block on side (sx, sy) cut off?
   const cut = (i, j, sx, sy) => !isBlock(i + sx, j) && !isBlock(i, j + sy) && !isBlock(i + sx, j + sy);
@@ -142,7 +164,7 @@ Z.makeTerrain = level => {
         if (tY < busyUntil) continue; // one cut per stretch, then look again
         for (let x = tx, Y = tY - 1; Y <= LAST; Y++) {
           const j = Math.floor(Y / CELL);
-          for (let i = Math.floor((x - 2.4) / CELL); i <= Math.floor((x + 2.4) / CELL); i++) if (isBlock(i, j)) changed.set(keyOf(i, j), false);
+          for (let i = Math.floor((x - 2.4) / CELL); i <= Math.floor((x + 2.4) / CELL); i++) if (isBlock(i, j)) change(i, j, false);
           const to = nearestRoute(x, Y);
           if (Y > tY + 2 && Math.abs(x - to) < 2) { busyUntil = Y; break; }
           x += clamp(to - x, -0.7, 0.7);
@@ -155,11 +177,13 @@ Z.makeTerrain = level => {
       if (!clear[Y * COLS + c] || leads[Y * COLS + c]) continue;
       const i = Math.floor((c - SIDE) / CELL), j = Math.floor(Y / CELL);
       if (isBlock(i, j)) continue;
-      let free = true;
-      for (let y = Math.max(0, j * CELL - 1); y <= Math.min(LAST, (j + 1) * CELL + 1) && free; y++) {
-        for (let k = Math.max(0, i * CELL - 1 + SIDE); k <= Math.min(COLS - 1, (i + 1) * CELL + 1 + SIDE); k++) if (leads[y * COLS + k]) { free = false; break; }
-      }
-      if (free) changed.set(keyOf(i, j), true);
+      const free = i => {
+        for (let y = Math.max(0, j * CELL - 1); y <= Math.min(LAST, (j + 1) * CELL + 1); y++) {
+          for (let k = Math.max(0, i * CELL - 1 + SIDE); k <= Math.min(COLS - 1, (i + 1) * CELL + 1 + SIDE); k++) if (leads[y * COLS + k]) return false;
+        }
+        return true;
+      };
+      if (free(i) && (!theme.mirror || free(-1 - i))) change(i, j, true);
     }
   })();
 

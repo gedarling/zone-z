@@ -74,7 +74,7 @@ function script() {
 Z.LEVELS = [
   // ==========================================================================
   {
-    name: 'Redrock Reach', seed: 3, scroll: 9, length: 900, root: 45, boss: 'anvil',
+    name: 'Redrock Reach', theme: 'canyon', seed: 3, scroll: 9, length: 900, root: 45, boss: 'anvil',
     brief: 'Fuel depots line the canyon floor. Burn them, then deal with the bomber they feed.',
     target: { kind: 'depot', need: 6, label: 'Destroy 6 fuel depots', reward: 1200 },
     reward: 2000,
@@ -131,7 +131,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Glacier Line', seed: 8, scroll: 9.5, length: 1020, root: 43, boss: 'leviathan',
+    name: 'Glacier Line', theme: 'floes', seed: 8, scroll: 9.5, length: 1020, root: 43, boss: 'leviathan',
     brief: 'Supply planes are crossing the ice. Bring them down before they slip past you.',
     target: { kind: 'transport', need: 4, label: 'Shoot down 4 supply planes', reward: 2000 },
     reward: 3500,
@@ -192,7 +192,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Zone Z', seed: 14, scroll: 10, length: 1200, root: 41, boss: 'zenith',
+    name: 'Zone Z', theme: 'fortress', seed: 14, scroll: 10, length: 1200, root: 41, boss: 'zenith',
     brief: 'The fortress itself. Its generators sit in the trench. Knock them out on the way in.',
     target: { kind: 'generator', need: 6, label: 'Destroy 6 generators', reward: 3000 },
     reward: 6000,
