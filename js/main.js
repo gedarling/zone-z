@@ -157,12 +157,22 @@
     Z.gl.clearDepth();
     const wide = view.halfW > view.halfH;
     if (mode === 'title' || wide) {
-      const scale = Math.min(3.6, view.halfW * 0.3), sway = calm.matches ? 0.35 : Math.sin(t * 0.6) * 0.5;
-      const x = mode === 'hangar' ? -view.halfW * 0.04 : 0, y = view.camY + (mode === 'title' ? 0.5 : 0);
-      Z.gl.draw(M.lights, Z.gl.matrix(x, y, 4, 0, sway, scale), [...Z.rgb('#6ff3ff'), 1]);
-      for (const [m, dx] of [[M.player, 0], [M.pod, -1.15], [M.pod, 1.15]]) {
-        if (m === M.pod && !save.upgrades.missile) continue;
-        Z.gl.draw(m, Z.gl.matrix(x + dx * scale * Math.cos(sway), y - (dx ? 0.4 * scale : 0), 4 - dx * scale * Math.sin(sway), 0, sway, scale));
+      // Fit the plane and its drones into the open space between the panels.
+      const drones = Z.game.formation(save.upgrades);
+      let left = 0, right = innerWidth;
+      if (mode === 'hangar') {
+        left = document.querySelector('.zones').getBoundingClientRect().right;
+        right = document.querySelector('.shop').getBoundingClientRect().left;
+      }
+      const reach = Math.max(2.3, ...drones.map(d => Math.abs(d.slot[0]) * 0.85 + 1.1));
+      const scale = Math.min(3.6, (right - left) / view.scale / 2 / reach / 1.12), sway = calm.matches ? 0.35 : Math.sin(t * 0.6) * 0.5;
+      const x = ((left + right) / 2 - innerWidth / 2) / view.scale / 1.095, y = view.camY + (mode === 'title' ? 0.5 : 0);
+      const cyan = [...Z.rgb('#6ff3ff'), 1];
+      for (const [m, color] of [[M.player], [M.lights, cyan]]) Z.gl.draw(m, Z.gl.matrix(x, y, 4, 0, sway, scale), color);
+      // Bought drones join the plane here too, so a purchase shows at once.
+      for (const d of drones) {
+        const [dx, dy] = Z.game.wander(d, calm.matches ? 0 : t);
+        for (const [m, color] of [[M[d.kind]], [M.droneLight, cyan]]) Z.gl.draw(m, Z.gl.matrix(x + dx * scale * 0.85, y + dy * scale * 0.85, 4, 0, sway * 0.5, scale), color);
       }
     }
     Z.gl.flush();

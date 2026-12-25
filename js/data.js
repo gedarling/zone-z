@@ -5,8 +5,8 @@
 // costs[i] is the price of going from level i to level i + 1.
 Z.UPGRADES = [
   { id: 'cannon', name: 'Main cannon', costs: [1200, 2600, 4600, 7500], notes: ['Heavier rounds', 'Adds a third barrel', 'Adds a wider pair', 'Five heavy barrels'] },
-  { id: 'wing', name: 'Wing guns', costs: [1800, 3600, 5800], notes: ['Angled shots from both wings', 'Heavier wing rounds', 'Four angled shots'] },
-  { id: 'missile', name: 'Homing missiles', costs: [2200, 4200, 6800], notes: ['Two seekers per salvo', 'Faster reload', 'Four seekers per salvo'] },
+  { id: 'wing', name: 'Gun drones', costs: [1800, 3600, 5800], notes: ['Two drones that fire angled shots', 'Heavier drone rounds', 'Four gun drones'] },
+  { id: 'missile', name: 'Missile drones', costs: [2200, 4200, 6800], notes: ['Two drones that launch seekers', 'Faster reload', 'Two seekers from each drone'] },
   { id: 'armor', name: 'Armor', costs: [900, 1800, 3200, 5200], notes: ['+25 armor', '+25 armor', '+25 armor', '+25 armor'] },
   { id: 'shield', name: 'Shield', costs: [1100, 2100, 3600, 5600], notes: ['+20 shield', '+20 shield, faster recharge', '+20 shield', '+20 shield, faster recharge'] },
   { id: 'engine', name: 'Engine', costs: [800, 1700, 3000], notes: ['+12% speed', '+12% speed', '+12% speed'] },
@@ -27,6 +27,7 @@ Z.CANNON = [
   [[-0.4, 0, 5.2], [0, 0, 5.2], [0.4, 0, 5.2], [-0.8, 0.05, 5], [0.8, -0.05, 5], [-1, 0.13, 5], [1, -0.13, 5]],
   [[-0.4, 0, 6.2], [0, 0, 6.2], [0.4, 0, 6.2], [-0.8, 0.05, 6], [0.8, -0.05, 6], [-1, 0.13, 6], [1, -0.13, 6]],
 ];
+// Gun drones, one entry per pair of drones: [angle, damage].
 Z.WING = [null, [[0.22, 3]], [[0.22, 5]], [[0.2, 5], [0.42, 5]]];
 Z.MISSILE = [null, { n: 2, every: 1.6, dmg: 18 }, { n: 2, every: 1.05, dmg: 22 }, { n: 4, every: 1.15, dmg: 24 }];
 

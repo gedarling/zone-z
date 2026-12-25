@@ -19,6 +19,8 @@ Open `index.html` in a browser, or host the folder anywhere that serves static f
 
 Fly **high** to hit aircraft and **low** to hit ground targets, which get white brackets when your guns can reach them. The plane shows its own height: flying low it is smaller, its shadow is close and its lights turn from cyan to amber. Flying low also takes you under aircraft, but bullets still find you.
 
+Weapon upgrades fly alongside as drones: gun drones fire angled shots and missile drones launch seekers. They can't be hit.
+
 Only the peaks are solid. Their bright rim is the exact edge, and hitting one costs 30 armor and shield and knocks you back. The playfield widens on wide screens, including phones held sideways, and stays narrow on phones held upright.
 
 ## GitHub Pages

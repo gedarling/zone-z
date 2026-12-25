@@ -34,6 +34,7 @@ Z.game = (() => {
         x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0,
         armor, maxArmor: armor, shield, maxShield: shield, shieldDelay: 0,
         safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0,
+        wingmen: formation(upgrades).map(newDrone),
       },
       enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [],
       credits: 0, luck: 0.3, shake: 0,
@@ -57,6 +58,40 @@ Z.game = (() => {
     return out;
   }
   const PAIRED = ['dart', 'viper', 'wasp', 'mine', 'turret', 'tank', 'sam', 'flak'];
+
+  // ==== Escort drones =======================================================
+  // Bought weapons fly alongside as drones. `slot` is the place each one keeps,
+  // relative to the plane.
+  function formation(up) {
+    const out = [], pair = (kind, x, y, index = 0) => { for (const s of [-1, 1]) out.push({ kind, side: s, index, slot: [s * x, y] }); };
+    if (up.wing) pair('gunDrone', 2.7, -0.3);
+    if (up.wing >= 3) pair('gunDrone', 3.7, -1.5, 1);
+    if (up.missile) pair('missileDrone', 1.6, -3.1);
+    return out;
+  }
+  // Each drone wanders a little around its slot, out of step with the others.
+  const wander = (d, t) => {
+    const k = d.slot[0] * 1.9 + d.slot[1];
+    return [d.slot[0] + Math.sin(t * 1.7 + k) * 0.22, d.slot[1] + Math.sin(t * 2.3 + k * 2) * 0.26];
+  };
+  function updateDrones(dt) {
+    const p = S.player, f = bodyScale(p);
+    for (const d of p.wingmen) {
+      let [x, y] = wander(d, S.time);
+      // Tuck in close rather than hang over a mountain.
+      const tight = S.terrain.hit(p.x + d.slot[0], p.y + d.slot[1] + S.dist, 0.5);
+      d.tuck += ((tight ? 0.5 : 1) - d.tuck) * Math.min(1, dt * 8);
+      x *= d.tuck;
+      if (d.x === undefined) { d.x = p.x + x; d.y = p.y + y; }
+      const before = d.x, ease = Math.min(1, dt * 11);
+      d.x += (p.x + x * f - d.x) * ease;
+      d.y += (p.y + y * f - d.y) * ease;
+      d.roll += (clamp((d.x - before) / dt * 0.06, -0.8, 0.8) - d.roll) * ease;
+      d.kick = Math.max(0, d.kick - dt * 5);
+    }
+  }
+  const newDrone = d => ({ ...d, x: undefined, y: 0, roll: 0, kick: 0, tuck: 1 });
+  const ESCORTS = [-1, 1].map(s => ({ kind: 'escortDrone', side: s, index: 0, slot: [s * 2.2, 1.7] }));
 
   function dispose() {
     if (S) S.terrain.dispose();
@@ -95,6 +130,7 @@ Z.game = (() => {
     if (p.armor <= 0) {
       p.armor = 0;
       explode(p.x, p.y, 4);
+      for (const d of p.wingmen) explode(d.x, d.y, 0.8);
       spark(p.x, p.y, 24, WHITE, 16, 0.5, 1);
       S.phase = 'dead';
       S.phaseTime = 0;
@@ -135,7 +171,10 @@ Z.game = (() => {
     const p = S.player;
     p.safe = Math.max(0, p.safe - dt);
     p.flash = Math.max(0, p.flash - dt * 5);
-    p.drones = Math.max(0, p.drones - dt);
+    if (p.drones > 0 && (p.drones -= dt) <= 0) {
+      p.drones = 0;
+      p.wingmen = p.wingmen.filter(d => d.kind !== 'escortDrone');
+    }
 
     if (S.phase === 'won') { // fly off the top
       p.vy += 30 * dt;
@@ -209,22 +248,26 @@ Z.game = (() => {
       if (p.gun <= 0) {
         p.gun = Math.max(0, p.gun + 0.125);
         for (const [dx, a, dmg] of Z.CANNON[Math.min(8, 1 + S.up('cannon') + p.power)]) fire(p.x + dx, p.y + 1.6, Math.PI / 2 + a, dmg);
-        if (p.drones > 0) for (const s of [-1, 1]) fire(p.x + s * 2.3, p.y + 0.3, Math.PI / 2, 4);
+        for (const d of p.wingmen) if (d.kind === 'escortDrone') { fire(d.x, d.y + 0.6, Math.PI / 2, 4); d.kick = 0.6; }
         sfx('shot');
       }
       if (S.up('wing') && p.wing <= 0) {
         p.wing = 0.25;
-        for (const [a, dmg] of Z.WING[S.up('wing')]) {
-          fire(p.x - 1.4, p.y - 0.3, Math.PI / 2 + a, dmg);
-          fire(p.x + 1.4, p.y - 0.3, Math.PI / 2 - a, dmg);
+        for (const d of p.wingmen) {
+          if (d.kind !== 'gunDrone') continue;
+          const [a, dmg] = Z.WING[S.up('wing')][d.index];
+          fire(d.x, d.y + 0.7, Math.PI / 2 - d.side * a, dmg);
+          d.kick = 1;
         }
       }
       if (S.up('missile') && p.missile <= 0 && S.enemies.some(e => targetable(e, p.low))) {
         const m = Z.MISSILE[S.up('missile')];
         p.missile = m.every;
+        const racks = p.wingmen.filter(d => d.kind === 'missileDrone');
         for (let i = 0; i < m.n; i++) {
-          const s = i % 2 ? 1 : -1;
-          S.seekers.push({ x: p.x + s * 1.2, y: p.y - 0.4, a: Math.PI / 2 - s * (0.5 + 0.35 * (i >> 1)), v: 12, dmg: m.dmg, low: p.low, t: 0, target: null });
+          const d = racks[i % 2], s = d.side;
+          d.kick = 1;
+          S.seekers.push({ x: d.x + s * 0.4, y: d.y + 0.3, a: Math.PI / 2 - s * (0.5 + 0.35 * (i >> 1)), v: 12, dmg: m.dmg, low: p.low, t: 0, target: null });
         }
         sfx('missile');
       }
@@ -601,7 +644,7 @@ Z.game = (() => {
     repair: { name: 'Armor repaired', act: p => { p.armor = Math.min(p.maxArmor, p.armor + 35); } },
     shield: { name: 'Shield overcharged', act: p => { p.shield = p.maxShield + 30; p.shieldDelay = 6; } },
     bomb: { name: 'Bomb loaded', act: p => { p.bombs = Math.min(6, p.bombs + 1); } },
-    drones: { name: 'Wing drones, 25 seconds', act: p => { p.drones = 25; } },
+    drones: { name: 'Extra gun drones, 25 seconds', act: p => { if (!p.drones) p.wingmen.push(...ESCORTS.map(newDrone)); p.drones = 25; } },
   };
 
   function updatePickups(dt) {
@@ -643,7 +686,7 @@ Z.game = (() => {
     S.shake = Math.max(0, S.shake - dt * 2.2);
     const p = S.player;
     view.camX += ((S.phase === 'dead' ? 0 : p.x * 0.11) - view.camX) * Math.min(1, dt * 6);
-    if (S.phase !== 'dead') updatePlayer(dt, input);
+    if (S.phase !== 'dead') { updatePlayer(dt, input); updateDrones(dt); }
 
     // Arrivals
     if (S.phase === 'fly') {
@@ -860,8 +903,12 @@ Z.game = (() => {
       const size = bodyScale(p), pitch = (p.depth - p.low) * 0.75; // nose tips down to dive, up to climb
       solid(M.player, px, py, z, 0, p.roll, size, blink ? 0.55 : p.flash * 0.6, pitch);
       Z.gl.draw(M.lights, Z.gl.matrix(px, py, z + 0.02, 0, p.roll, size, pitch), [...lightColor(p), 1]);
-      if (S.up('missile')) for (const s of [-1, 1]) Z.gl.draw(M.pod, Z.gl.matrix(px + s * 1.15 * Math.cos(p.roll), py - 0.4, z + 0.3 - s * Math.sin(p.roll), 0, p.roll, 0.9));
-      if (p.drones > 0 && (p.drones > 4 || Math.sin(S.time * 20) > 0)) for (const s of [-1, 1]) solid(M.drone, px + s * 2.3, py - 0.4 + Math.sin(S.time * 4 + s) * 0.15, z, 0, p.roll, 1);
+      for (const d of p.wingmen) {
+        if (d.kind === 'escortDrone' && p.drones < 4 && Math.sin(S.time * 20) < 0) continue; // about to leave
+        const dx = camX + (d.x - camX) * k, dy = camY + (d.y - d.kick * 0.18 - camY) * k;
+        solid(M[d.kind], dx, dy, z, 0, d.roll, size, 0, pitch);
+        Z.gl.draw(M.droneLight, Z.gl.matrix(dx, dy, z + 0.05, 0, d.roll, size, pitch), [...lightColor(p), 1]);
+      }
     }
 
     drawEffects(alive, calm);
@@ -995,5 +1042,5 @@ Z.game = (() => {
     }
   }
 
-  return { start, dispose, update, render, bomb, dive, finish, get state() { return S; } };
+  return { start, dispose, update, render, bomb, dive, finish, formation, wander, get state() { return S; } };
 })();
