@@ -163,8 +163,6 @@ Z.models = (() => {
       .prism(8, 0.62, 0.1, 1.1, WHITE, { x: 0, y: -0.7, side: '#a87a0c' }).done();
     m.generator = pad().prism(4, 1.1, 0.1, 0.8, '#ffd23f', { side: '#a87a0c' })
       .prism(4, 0.55, 0.7, 1.5, WHITE, { rot: 0.785, side: '#ff9a2e' }).done();
-    m.gate = builder().box(0, 0, 2, 1.7, -3, 0.5, '#ff6a3a', { inset: 0.86, side: '#6e2413' })
-      .box(0, 0, 0.5, 1.0, 0.4, 0.8, WHITE).done(); // stretched to fit the gap
 
     // ---- Bosses
     m.anvil = builder()

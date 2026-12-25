@@ -50,7 +50,6 @@ Z.ENEMIES = {
   sam: { hp: 60, r: 1.3, value: 130, drop: 0.2, ground: true },
   depot: { hp: 45, r: 1.4, value: 100, drop: 0.1, ground: true, salvage: 3 },
   generator: { hp: 80, r: 1.4, value: 140, drop: 0.15, ground: true, salvage: 4 },
-  gate: { hp: 130, r: 1, value: 120, drop: 0.3 },
   anvil: { hp: 2700, r: 2, value: 1500, boss: 'Anvil', circles: [[0, 1.5, 1.5], [0, -1.5, 1.5], [-3, -0.4, 1.2], [3, -0.4, 1.2], [-5.4, -0.8, 1.2], [5.4, -0.8, 1.2]] },
   leviathan: { hp: 3800, r: 3.4, value: 2500, boss: 'Leviathan' },
   arm: { hp: 560, r: 1.5, value: 250, drop: 0.35 },
@@ -106,7 +105,6 @@ Z.LEVELS = [
       .one(372, 'turret', 5)
       .line(385, 'wasp', [1, 6])
       .one(400, 'depot', -4)
-      .one(430, 'gate', 0)
       // open ground
       .one(468, 'hammer', 0, { gift: 'repair' })
       .one(478, 'depot', -9).one(494, 'depot', 8)
@@ -126,7 +124,6 @@ Z.LEVELS = [
       // second canyon
       .stream(756, 'viper', -3, 5, 5, { amp: 3 })
       .one(775, 'turret', -5).one(818, 'turret', 6)
-      .one(806, 'gate', 0)
       .one(846, 'hornet', 0, { gift: 'shield' })
       // ground forces
       .stream(62, 'tank', 3, 3, 4).stream(155, 'tank', -5, 3, 4).one(236, 'sam', 2).stream(312, 'tank', 0, 3, 4)
@@ -166,7 +163,6 @@ Z.LEVELS = [
       .one(340, 'turret', 4).one(362, 'turret', -5)
       .stream(372, 'viper', 4, 4, 5, { amp: 2 })
       .one(398, 'flak', 4)
-      .one(420, 'gate', 0)
       .line(440, 'wasp', [3, 7])
       .one(462, 'turret', 5).one(478, 'turret', -5)
       .one(500, 'pinwheel', 0, { gift: 'drones' })
@@ -188,9 +184,8 @@ Z.LEVELS = [
       // last canyon
       .stream(824, 'viper', 0, 5, 4, { amp: 3 })
       .one(846, 'turret', 4).one(872, 'flak', -4)
-      .one(895, 'gate', 0)
       .line(905, 'wasp', [-2, 2])
-      .one(925, 'gate', 0, { gift: 'bomb' })
+      .one(925, 'hornet', 0, { gift: 'bomb' })
       .one(965, 'hornet', -6, { gift: 'repair' }).one(965, 'hornet', 6, { gift: 'power' })
       // ground forces
       .stream(80, 'tank', -5, 3, 4).one(136, 'sam', 3).stream(262, 'tank', 5, 3, 4).one(330, 'sam', -3)
@@ -221,7 +216,7 @@ Z.LEVELS = [
       .one(204, 'turret', 6).one(212, 'turret', 4)
       .one(230, 'generator', -5)
       .line(240, 'wasp', [-4, -1])
-      .one(262, 'gate', 0).one(280, 'gate', 0, { gift: 'shield' })
+      .one(280, 'hornet', 0, { gift: 'shield' })
       .one(312, 'hammer', -5).one(312, 'hammer', 5, { gift: 'repair' })
       // open
       .one(345, 'lancer', -6).one(345, 'lancer', 6)
@@ -246,7 +241,7 @@ Z.LEVELS = [
       .stream(706, 'viper', -2.4, 5, 4, { amp: 1.3 })
       .one(730, 'generator', -5)
       .one(752, 'turret', 5)
-      .one(780, 'gate', 0).one(800, 'gate', 0).one(820, 'gate', 0, { gift: 'bomb' })
+      .one(820, 'hornet', 0, { gift: 'bomb' })
       .one(862, 'pinwheel', -6).one(862, 'pinwheel', 6, { gift: 'repair' })
       // last pillars
       .stream(895, 'dart', -9, 6, 3, { turn: 1 }).stream(905, 'dart', 9, 6, 3, { turn: -1 })
@@ -260,7 +255,7 @@ Z.LEVELS = [
       .one(1070, 'turret', -5).one(1075, 'turret', 5)
       .stream(1080, 'viper', -1, 6, 4, { amp: 3 })
       .one(1112, 'generator', 5)
-      .one(1140, 'gate', 0, { gift: 'shield' })
+      .one(1140, 'hornet', 0, { gift: 'shield' })
       .one(1158, 'hornet', 0, { gift: 'repair' })
       // ground forces
       .stream(75, 'tank', 0, 4, 4).one(140, 'sam', 5).stream(195, 'tank', -4, 3, 4).one(292, 'sam', 0).stream(330, 'tank', 5, 4, 4)

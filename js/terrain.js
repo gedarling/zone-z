@@ -268,12 +268,6 @@ Z.makeTerrain = level => {
     }
     return { x, sway };
   }
-  // The open gap around the nearest route, for gates.
-  function gap(x, Y) {
-    const c = nearestRoute(x, Y);
-    const reach = s => { let d = 2; while (d < 9 && !solid(c + s * d, Y)) d += 0.2; return c + s * d; };
-    return [reach(-1), reach(1)];
-  }
 
   // ---- Meshes --------------------------------------------------------------
   function buildChunk(n) {
@@ -359,7 +353,7 @@ Z.makeTerrain = level => {
   }
 
   return {
-    hit, solid, surface, buildable, exposed, site, airway, gap, nearestRoute, draw,
+    hit, solid, surface, buildable, exposed, site, airway, nearestRoute, draw,
     DEEPEST: FLOOR, // lowest ground that anything stands on
     dispose() { for (const m of chunks.values()) Z.gl.free(m); chunks.clear(); },
   };

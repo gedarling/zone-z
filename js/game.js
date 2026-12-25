@@ -291,11 +291,6 @@ Z.game = (() => {
       e.yaw = 0;
       place(e);
     }
-    if (type === 'gate') {
-      const [l, r] = S.terrain.gap(x, opts.Y);
-      e.x = (l + r) / 2;
-      e.halfW = (r - l) / 2 + 0.3;
-    }
     if (['dart', 'viper', 'wasp', 'mine', 'transport'].includes(type) && opts.Y) {
       const way = S.terrain.airway(x, opts.Y, type === 'viper' ? opts.amp || 4 : 0);
       e.x = e.x0 = way.x;
@@ -314,7 +309,7 @@ Z.game = (() => {
   }
 
   const onScreen = e => e.y < view.top - 0.5 && e.y > -FH && Math.abs(e.x) < FW + 1.5;
-  const sameLevel = (e, low) => e.type === 'gate' || !!e.info.ground === !!low;
+  const sameLevel = (e, low) => !!e.info.ground === !!low;
   const targetable = (e, low) => onScreen(e) && e.type !== 'missile' && !e.locked && sameLevel(e, low);
 
   // True once every `gap` seconds, first firing after `delay`.
@@ -484,7 +479,6 @@ Z.game = (() => {
     },
     depot() {},
     generator(e, dt) { e.yaw += dt; },
-    gate() {},
 
     // ---- Bosses
     anvil(e, dt) {
@@ -673,7 +667,6 @@ Z.game = (() => {
 
   // ==== Main update =========================================================
   function touches(e, x, y, r) {
-    if (e.type === 'gate') return Math.abs(x - e.x) < e.halfW + r && Math.abs(y - e.y) < 0.85 + r;
     if (e.info.circles) return e.info.circles.some(([dx, dy, cr]) => Math.hypot(e.x - dx - x, e.y - dy - y) < cr + r);
     return Math.hypot(e.x - x, e.y - y) < e.r + r;
   }
@@ -715,12 +708,11 @@ Z.game = (() => {
       e.t += dt;
       e.flash = Math.max(0, e.flash - dt * 9);
       if (e.info.ground) place(e);
-      if (e.type === 'gate') e.y = e.Y - S.dist;
       if (S.phase !== 'won') BRAINS[e.type](e, dt);
       if (e.y < view.bottom - 5 || (e.dive && e.y > view.top + 3) || (e.t > 2 && !e.info.ground && !e.info.boss && (Math.abs(e.x) > view.halfW + 4 && Math.abs(e.x) > FW + 8))) e.gone = true;
-      if (!e.gone && !e.info.ground && (!p.low || e.type === 'gate' || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
+      if (!e.gone && !e.info.ground && (!p.low || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
         if (e.type === 'missile') { hurt(20); explode(e.x, e.y, 0.7); e.gone = true; }
-        else if (hurt(25)) { if (!e.info.boss && !e.locked) damage(e, e.type === 'gate' ? Infinity : 150); }
+        else if (hurt(25)) { if (!e.info.boss && !e.locked) damage(e, 150); }
       }
     }
 
@@ -865,8 +857,6 @@ Z.game = (() => {
   const bodyScale = p => 1 - 0.1 * p.depth;
   const lightColor = p => CYAN.map((c, i) => c + (GOLD[i] - c) * p.depth);
 
-  const partScale = e => (e.type === 'gate' ? 1 : e.scale);
-
   function render(calm) {
     if (!S) return;
     const { level, player: p } = S, P = level.palette, M = Z.models.list;
@@ -879,7 +869,7 @@ Z.game = (() => {
 
     const alive = S.phase !== 'dead';
     // Shadows and ground targets share depth with the terrain, so walls hide them.
-    for (const e of S.enemies) if (!e.info.ground && e.type !== 'gate') shadow(M[e.type], e.x, e.y, e.yaw, e.roll, e.scale);
+    for (const e of S.enemies) if (!e.info.ground) shadow(M[e.type], e.x, e.y, e.yaw, e.roll, e.scale);
     if (alive) shadow(M.player, p.x, p.y, 0, p.roll, bodyScale(p), 1 - 0.72 * p.depth);
     Z.gl.fog([0, 0, 0], 0);
     for (const e of S.enemies) {
@@ -891,9 +881,7 @@ Z.game = (() => {
     // From here on everything is at flight height and drawn over the terrain.
     Z.gl.overhead(eyeX, eyeY);
     for (const e of S.enemies) {
-      if (e.info.ground) continue;
-      if (e.type === 'gate') drawGate(M.gate, e);
-      else solid(M[e.type], e.x, e.y, 0, e.yaw, e.roll, partScale(e), e.flash);
+      if (!e.info.ground) solid(M[e.type], e.x, e.y, 0, e.yaw, e.roll, e.scale, e.flash);
     }
     const blink = p.safe > 0 && S.time > 1.5 && S.phase !== 'won' && Math.sin(S.time * 40) > 0.2;
     if (alive) {
@@ -912,12 +900,6 @@ Z.game = (() => {
 
     drawEffects(alive, calm);
     Z.gl.flush();
-  }
-
-  function drawGate(mesh, e) {
-    const m = Z.gl.matrix(e.x, e.y, 0);
-    m[0] = e.halfW;
-    Z.gl.draw(mesh, m, [1, 1, 1, e.flash]);
   }
 
   function star(layer, x, y, r, c) {
