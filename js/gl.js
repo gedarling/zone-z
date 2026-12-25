@@ -9,7 +9,7 @@
 const Z = window.Z = {};
 
 Z.CAM_HEIGHT = 46;
-Z.TILT = 0.75; // how far down the screen the terrain moves per unit of depth
+Z.TILT = 0.36; // how far down the screen the terrain moves per unit of depth
 Z.FIELD_W = 12; // half-width of the playfield: 12 on upright phones, up to 24 on wide screens
 Z.FIELD_H = 18; // half-height
 Z.INK = '#0e1118';
@@ -116,36 +116,14 @@ Z.gl = (() => {
     view.bottom = view.camY - view.halfH;
   }
 
-  // Everything below flight height is drawn first, tilted: each unit down moves
-  // TILT units down the screen, with no perspective, so walls face the camera.
-  function begin(camX, camY, clear) {
-    const D = 30; // heights from -D to D fit the depth buffer
-    proj.fill(0);
-    proj[0] = 1 / view.halfW;
-    proj[5] = 1 / view.halfH;
-    proj[9] = Z.TILT / view.halfH;
-    proj[10] = -1 / D;
-    proj[12] = -camX / view.halfW;
-    proj[13] = -camY / view.halfH;
-    proj[15] = 1;
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(clear[0], clear[1], clear[2], 1);
-    gl.depthMask(true);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-    gl.useProgram(lit.p);
-    gl.uniformMatrix4fv(lit.u.proj, false, proj);
-    for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    fog([0, 0, 0], 0);
-  }
-
-  // Then aircraft go on top, seen from straight above. Both views agree at z = 0.
-  function overhead(camX, camY) {
+  // An overhead camera. With `tilt`, each unit of depth also shifts things down the
+  // screen, which turns walls towards the viewer. Flight height never moves.
+  function camera(camX, camY, tilt) {
     const near = 10, far = 90, D = Z.CAM_HEIGHT;
     proj.fill(0);
     proj[0] = D / view.halfW;
     proj[5] = D / view.halfH;
+    proj[9] = tilt * proj[5];
     proj[10] = -(far + near) / (far - near);
     proj[11] = -1;
     // Fold the camera translation into the projection.
@@ -154,11 +132,29 @@ Z.gl = (() => {
     proj[14] = -D * proj[10] - 2 * far * near / (far - near);
     proj[15] = D;
     gl.uniformMatrix4fv(lit.u.proj, false, proj);
+  }
+
+  // The terrain is drawn first, tilted.
+  function begin(camX, camY, clear) {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(clear[0], clear[1], clear[2], 1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(lit.p);
+    camera(camX, camY, Z.TILT);
+    for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    fog([0, 0, 0], 0);
+  }
+
+  // Then aircraft go on top, seen from straight above.
+  function overhead(camX, camY) {
+    camera(camX, camY, 0);
     // A translucent draw leaves depth writes off, and that would block the clear too.
     gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
   }
-
   const fog = (c, amount) => gl.uniform4f(lit.u.fog, c[0], c[1], c[2], amount);
   // data: 9 floats per vertex (position, normal, colour)
   const mesh = data => ({ data: new Float32Array(data), count: data.length / 9, buffer: null, generation: 0 });

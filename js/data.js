@@ -80,11 +80,10 @@ Z.LEVELS = [
     reward: 2000,
     palette: {
       clear: '#241a1c', fog: '#2a1c22', line: '#26242b',
-      top: ['#b9b7b8', '#c4c2c2', '#aeacae'], mid: ['#8b898d', '#949296', '#828085'], ground: ['#646268', '#6b696f', '#5d5b61'],
-      wall: ['#cc7a1c', '#8a2912'], rim: '#fff3d6', accent: ['#8a4a3a', '#7f4335'], pit: ['#33262a'], water: ['#35597a', '#3b6286'],
+      top: ['#b9b7b8', '#c4c2c2', '#aeacae'], ground: ['#646268', '#6b696f', '#5d5b61'],
+      wall: ['#e08a1e', '#b8481a', '#76230f'], rim: '#fff3d6', accent: ['#8a4a3a', '#7f4335'], water: ['#35597a', '#3b6286'],
     },
     land: [[0, 0.1], [40, 0.35], [215, 0.4], [245, 0.95], [450, 0.9], [480, 0.25], [550, 0.6], [715, 0.6], [745, 1], [850, 1], [885, 0]],
-    viaducts: [70, 345, 610],
     script: script()
       .line(25, 'dart', [-5, 5])
       .stream(48, 'dart', -7, 4, 5, { amp: 2, turn: 1 })
@@ -138,11 +137,10 @@ Z.LEVELS = [
     reward: 3500,
     palette: {
       clear: '#0c1a2a', fog: '#0d2036', line: '#1c2530',
-      top: ['#b4bac0', '#bfc5cb', '#a9afb6'], mid: ['#868d95', '#8f969e', '#7d848c'], ground: ['#5e666f', '#656d76', '#575f68'],
-      wall: ['#1f9fe6', '#11497d'], rim: '#f2feff', accent: ['#3f7f8f', '#3a7583'], pit: ['#122236'], water: ['#0f3a5c', '#124468'],
+      top: ['#b4bac0', '#bfc5cb', '#a9afb6'], ground: ['#5e666f', '#656d76', '#575f68'],
+      wall: ['#35b4f2', '#1a76b8', '#0f3f6c'], rim: '#f2feff', accent: ['#3f7f8f', '#3a7583'], water: ['#0f3a5c', '#124468'],
     },
     land: [[0, 0.15], [140, 0.5], [295, 0.45], [325, 0.95], [485, 0.9], [515, 0.2], [585, 0.6], [770, 0.35], [810, 1], [945, 0.95], [985, 0]],
-    viaducts: [240, 700],
     script: script()
       .stream(25, 'viper', 0, 6, 4, { amp: 7 })
       .one(50, 'transport', -6)
@@ -200,11 +198,10 @@ Z.LEVELS = [
     reward: 6000,
     palette: {
       clear: '#150f26', fog: '#1a1230', line: '#1d1a28',
-      top: ['#b2afbd', '#bdbac8', '#a7a4b2'], mid: ['#837f92', '#8c889b', '#7a7689'], ground: ['#575367', '#5e5a6e', '#504c60'],
-      wall: ['#8d5cf0', '#43208a'], rim: '#efe6ff', accent: ['#5a4a94', '#524389'], pit: ['#1f1238'], water: ['#1d6a5c', '#217566'],
+      top: ['#b2afbd', '#bdbac8', '#a7a4b2'], ground: ['#575367', '#5e5a6e', '#504c60'],
+      wall: ['#a578ff', '#6a3cc8', '#391a78'], rim: '#efe6ff', accent: ['#5a4a94', '#524389'], water: ['#1d6a5c', '#217566'],
     },
     land: [[0, 0.25], [105, 0.3], [135, 0.95], [305, 0.95], [340, 0.3], [400, 0.6], [590, 0.5], [630, 1], [840, 1], [875, 0.45], [1035, 0.6], [1055, 1], [1145, 1], [1175, 0]],
-    viaducts: [90, 420, 885, 1020],
     script: script()
       .stream(25, 'dart', -8, 5, 4, { turn: 1 }).stream(25, 'dart', 8, 5, 4, { turn: -1 })
       .one(48, 'generator', -7).one(60, 'generator', 7)

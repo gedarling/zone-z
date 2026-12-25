@@ -4,7 +4,7 @@
 
 Z.game = (() => {
   const { FIELD_H: FH, CAM_HEIGHT: CAM } = Z;
-  const LOW = -5.5; // height of low flight: above the shelves, below the peaks
+  const LOW = -5.5; // height of low flight, between the ground and the tops of the blocks
   let FW = 12, WIDE = 1; // field half-width for this flight, and how that compares to a phone
   const TAU = Math.PI * 2, DOWN = -Math.PI / 2;
   const { NORMAL, GLOW, tri, ngon, ring, bar } = Z.gl.fx;
@@ -286,7 +286,7 @@ Z.game = (() => {
       const spot = S.terrain.site(x, opts.Y);
       e.wx = spot.x;
       e.wy = spot.Y;
-      e.z = S.terrain.surface(e.wx, e.wy) + 0.5;
+      e.z = S.terrain.GROUND + 0.5;
       e.scale = 1.2;
       e.yaw = 0;
       place(e);
@@ -304,8 +304,9 @@ Z.game = (() => {
 
   // Ground targets sit below the flight plane; find where they appear on it.
   function place(e) {
-    e.x = e.wx;
-    e.y = e.wy - S.dist + e.z * Z.TILT;
+    const k = CAM / (CAM - e.z);
+    e.x = view.camX + (e.wx - view.camX) * k;
+    e.y = view.camY + (e.wy - S.dist + e.z * Z.TILT - view.camY) * k;
   }
 
   const onScreen = e => e.y < view.top - 0.5 && e.y > -FH && Math.abs(e.x) < FW + 1.5;
@@ -466,7 +467,6 @@ Z.game = (() => {
       e.dir = e.dir || (e.seed > Math.PI ? 1 : -1);
       const next = e.wx + e.dir * 0.8, ahead = S.terrain.buildable(next, e.wy) && S.terrain.exposed(next, e.wy);
       if (ahead) e.wx += e.dir * 2 * dt; else if (every(e, 'turn', 0.6, dt, 0)) e.dir = -e.dir;
-      e.z += (S.terrain.surface(e.wx, e.wy) + 0.9 - e.z) * Math.min(1, dt * 6);
       e.yaw = -e.dir * Math.PI / 2;
       const a = aim(e);
       e.yaw2 = a - Math.PI / 2;
@@ -682,9 +682,9 @@ Z.game = (() => {
 
     // Arrivals
     if (S.phase === 'fly') {
-      // Ground targets sit lower on the screen than their place on the map, so spawn them earlier.
+      // Ground targets are further from the camera, so they come into view earlier.
       // Worked out live, because turning a phone changes how far ahead you can see.
-      const groundAhead = view.top - S.terrain.DEEPEST * Z.TILT + 8;
+      const G = S.terrain.GROUND, groundAhead = view.camY + view.halfH * (CAM - G) / CAM - G * Z.TILT + 9;
       const due = s => s.Y - (Z.ENEMIES[s.type].ground ? groundAhead : view.top + 2) <= S.dist;
       const arriving = S.queue.filter(due);
       if (arriving.length) {
@@ -848,8 +848,9 @@ Z.game = (() => {
   // Shadows fall on the ground, down and to the right.
   // `lift` is height: the shadow of something low is close by and dark.
   function shadow(mesh, x, y, yaw, roll, scale, lift = 1) {
-    const z = -5.5;
-    Z.gl.draw(mesh, Z.gl.matrix(x + 2.4 * lift, y - 2.6 * lift - z * Z.TILT, z, yaw, roll, scale * 1.1, 0, 0.01), SHADOW, 0.38 + 0.3 * (1 - lift));
+    const z = S.terrain.GROUND + 0.3, k = (CAM - z) / CAM;
+    const wx = view.camX + (x + 2.4 * lift - view.camX) * k, wy = view.camY + (y - 2.6 * lift - view.camY) * k - z * Z.TILT;
+    Z.gl.draw(mesh, Z.gl.matrix(wx, wy, z, yaw, roll, scale * 1.1, 0, 0.01), SHADOW, 0.38 + 0.3 * (1 - lift));
   }
 
   // The player's height is shown on the plane itself: low flight is smaller, with
