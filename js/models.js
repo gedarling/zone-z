@@ -1,0 +1,166 @@
+// Every aircraft and building, built from flat facets in code.
+// Models point "up" (+y), with +z towards the camera.
+'use strict';
+
+Z.models = (() => {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+  function builder() {
+    const out = [];
+    // Everything is seen from above, so all normals are made to face up.
+    function tri(a, b, c, color) {
+      const u = sub(b, a), v = sub(c, a);
+      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const len = Math.hypot(...n) || 1, sign = n[2] < 0 ? -1 : 1;
+      n = n.map(k => k / len * sign);
+      const rgb = Z.rgb(color);
+      for (const p of [a, b, c]) out.push(...p, ...n, ...rgb);
+    }
+    const quad = (a, b, c, d, color) => { tri(a, b, c, color); tri(a, c, d, color); };
+
+    const self = {
+      // A ridge-backed body: stations are [y, halfWidth, height].
+      spine(stations, color, x = 0, z = 0, color2 = color) {
+        for (let i = 1; i < stations.length; i++) {
+          const [y0, w0, h0] = stations[i - 1], [y1, w1, h1] = stations[i];
+          quad([x - w0, y0, z], [x, y0, z + h0], [x, y1, z + h1], [x - w1, y1, z], color);
+          quad([x + w0, y0, z], [x, y0, z + h0], [x, y1, z + h1], [x + w1, y1, z], color2);
+        }
+        return self;
+      },
+      // A flat-topped slab with sloping sides. `inset` shrinks the top face.
+      slab(points, z0, z1, color, { inset = 0.8, side = color } = {}) {
+        const cx = points.reduce((s, p) => s + p[0], 0) / points.length;
+        const cy = points.reduce((s, p) => s + p[1], 0) / points.length;
+        const top = points.map(([x, y]) => [cx + (x - cx) * inset, cy + (y - cy) * inset, z1]);
+        points.forEach(([x, y], i) => {
+          const j = (i + 1) % points.length;
+          quad([x, y, z0], [...points[j], z0], top[j], top[i], side);
+          tri(top[i], top[j], [cx, cy, z1], color);
+        });
+        return self;
+      },
+      // The same slab on both sides of the centre line.
+      wings(points, z0, z1, color, opts) {
+        self.slab(points, z0, z1, color, opts);
+        return self.slab(points.map(([x, y]) => [-x, y]), z0, z1, color, opts);
+      },
+      prism(sides, r, z0, z1, color, { x = 0, y = 0, rot = 0, inset = 0.8, side = color } = {}) {
+        const pts = Array.from({ length: sides }, (_, i) => {
+          const a = rot + i / sides * Math.PI * 2;
+          return [x + Math.cos(a) * r, y + Math.sin(a) * r];
+        });
+        return self.slab(pts, z0, z1, color, { inset, side });
+      },
+      box: (x, y, w, h, z0, z1, color, opts) =>
+        self.slab([[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]], z0, z1, color, opts),
+      done: () => Z.gl.mesh(out),
+    };
+    return self;
+  }
+
+  const DARK = '#2a2f3d', STEEL = '#59627a', WHITE = '#fdf6e6', GLASS = '#1b4a63';
+
+  function build() {
+    const m = {};
+
+    m.player = builder()
+      .wings([[0.3, 0.75], [1.75, -0.65], [1.75, -1.1], [0.3, -0.85]], 0, 0.22, '#e9eef5', { side: '#9fb0c4' })
+      .wings([[1.25, -0.2], [1.75, -0.65], [1.75, -1.1], [1.25, -1.02]], 0.1, 0.3, '#35d6e8', { inset: 0.9 })
+      .wings([[0.2, -1.15], [0.85, -1.75], [0.85, -2.0], [0.2, -1.8]], 0.05, 0.25, '#35d6e8')
+      .spine([[2.3, 0.02, 0.05], [1.3, 0.28, 0.42], [0.1, 0.42, 0.6], [-1.2, 0.42, 0.5], [-1.9, 0.26, 0.3]], '#ffffff', 0, 0.1, '#cfd9e6')
+      .spine([[1.25, 0.04, 0.5], [0.8, 0.2, 0.72], [0.1, 0.18, 0.76], [-0.3, 0.03, 0.62]], GLASS, 0, 0.12, '#0f3247')
+      .done();
+    m.pod = builder().spine([[0.55, 0.03, 0.05], [0.2, 0.16, 0.3], [-0.6, 0.16, 0.25]], '#ffd23f', 0, 0.2, '#d99f1c').done();
+    m.drone = builder()
+      .slab([[0, 0.75], [0.6, -0.5], [0, -0.2], [-0.6, -0.5]], 0, 0.3, '#35d6e8', { inset: 0.6, side: '#e9eef5' }).done();
+
+    // ---- Fighters
+    m.dart = builder()
+      .wings([[0.15, 0.3], [1.15, -0.85], [1.0, -1.1], [0.15, -0.6]], 0, 0.25, '#ff4b3e', { side: '#c22c28' })
+      .spine([[1.4, 0.02, 0.05], [0.4, 0.3, 0.55], [-1.0, 0.24, 0.35]], '#ff6b57', 0, 0.05, '#e03a30')
+      .spine([[0.5, 0.03, 0.5], [0.1, 0.15, 0.7], [-0.3, 0.03, 0.55]], DARK, 0, 0.1).done();
+    m.viper = builder()
+      .wings([[0.2, -0.3], [1.3, 0.75], [1.45, 0.45], [0.95, -0.7], [0.2, -0.85]], 0, 0.25, '#ff9a2e', { side: '#c96a10' })
+      .spine([[1.0, 0.03, 0.05], [0.2, 0.28, 0.5], [-1.0, 0.22, 0.3]], '#ffb45c', 0, 0.05, '#ee8317')
+      .spine([[0.35, 0.03, 0.5], [0, 0.14, 0.66], [-0.4, 0.03, 0.5]], DARK, 0, 0.1).done();
+    m.wasp = builder()
+      .slab([[0, 1.3], [0.42, -0.1], [0.85, -0.9], [0, -0.5], [-0.85, -0.9], [-0.42, -0.1]], 0, 0.45, '#ffe94a', { inset: 0.45, side: '#e0b70f' })
+      .prism(4, 0.25, 0.4, 0.65, '#ff3b30', { y: 0 }).done();
+
+    // ---- Heavies
+    m.hornet = builder()
+      .wings([[0.3, 0.55], [2.0, 0.35], [2.0, -0.35], [0.3, -0.6]], 0, 0.3, '#ffc21a', { side: '#c78a08' })
+      .prism(8, 0.62, 0.15, 0.4, DARK, { x: 1.75, side: STEEL })
+      .prism(8, 0.62, 0.15, 0.4, DARK, { x: -1.75, side: STEEL })
+      .spine([[1.4, 0.25, 0.2], [0.8, 0.5, 0.65], [-0.6, 0.5, 0.65], [-1.7, 0.12, 0.2]], '#ffd65a', 0, 0.1, '#eba90f')
+      .spine([[1.3, 0.1, 0.45], [0.8, 0.28, 0.8], [0.3, 0.1, 0.75]], DARK, 0, 0.1).done();
+    m.lancer = builder()
+      .wings([[0.4, 1.5], [0.9, 1.7], [1.3, -0.9], [0.4, -1.3]], 0, 0.45, '#ff4fa3', { side: '#b82470' })
+      .box(0, -0.4, 1.0, 1.7, 0, 0.6, '#ff86c0', { side: '#d33a88' })
+      .prism(6, 0.42, 0.5, 0.85, WHITE, { y: -0.3, side: '#ffc4e0' }).done();
+    m.hammer = builder()
+      .slab([[-2.1, 0.5], [2.1, 0.5], [1.8, -0.9], [-1.8, -0.9]], 0, 0.45, '#e8443a', { side: '#9e2522', inset: 0.85 })
+      .box(1.45, 0.25, 0.7, 1.7, 0.2, 0.65, WHITE, { side: '#c9b9a6' })
+      .box(-1.45, 0.25, 0.7, 1.7, 0.2, 0.65, WHITE, { side: '#c9b9a6' })
+      .spine([[1.3, 0.15, 0.2], [0.7, 0.5, 0.75], [-1.0, 0.5, 0.7], [-1.6, 0.3, 0.3]], '#ff7566', 0, 0.2, '#d8362d')
+      .spine([[0.95, 0.06, 0.6], [0.6, 0.24, 0.9], [0.1, 0.06, 0.8]], DARK, 0, 0.2).done();
+    const pin = builder().prism(6, 0.85, 0.1, 0.7, '#ff8be0', { side: '#c23ba0' }).prism(6, 0.38, 0.6, 0.95, WHITE);
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * Math.PI * 2, r = (x, y) => [Math.cos(a) * x - Math.sin(a) * y, Math.sin(a) * x + Math.cos(a) * y];
+      pin.slab([r(0.5, -0.4), r(1.9, -0.15), r(1.9, 0.45), r(0.5, 0.4)], 0, 0.4, '#ff5fd2', { side: '#a92a8a' });
+    }
+    m.pinwheel = pin.done();
+    m.transport = builder()
+      .wings([[0.6, 0.8], [3.0, 0.1], [3.0, -0.4], [0.6, -0.6]], 0, 0.3, '#ff8a3d', { side: '#b8531a' })
+      .wings([[0.2, -2.2], [1.3, -2.7], [1.3, -3.0], [0.2, -2.9]], 0, 0.3, '#ff8a3d', { side: '#b8531a' })
+      .spine([[2.6, 0.3, 0.3], [1.9, 0.8, 0.8], [-1.6, 0.8, 0.8], [-3.0, 0.2, 0.3]], '#ffb072', 0, 0.1, '#e8742a')
+      .box(0, 0.1, 0.8, 1.8, 0.6, 1.0, '#ffd23f', { side: '#b98a12' }).done();
+    m.missile = builder().spine([[0.8, 0.02, 0.05], [0.4, 0.17, 0.3], [-0.5, 0.17, 0.3]], WHITE, 0, 0, '#ff5a4a')
+      .wings([[0.1, -0.2], [0.42, -0.6], [0.1, -0.55]], 0, 0.1, '#ff3b30').done();
+    m.mine = builder().prism(8, 0.75, 0, 0.4, '#ff3b30', { side: '#8e1d1b' }).prism(4, 0.42, 0.3, 0.7, WHITE).done();
+
+    // ---- Ground targets, on a dark pad so they stand out from the terrain
+    const pad = () => builder().prism(6, 1.5, -1.5, 0.1, DARK, { inset: 0.92, side: '#171a24' });
+    m.turret = pad().prism(8, 1.0, 0.1, 0.6, '#ff6a3a', { side: '#a83716' }).done();
+    m.barrels = builder().box(0.25, 0.8, 0.26, 1.5, 0.55, 0.85, WHITE).box(-0.25, 0.8, 0.26, 1.5, 0.55, 0.85, WHITE)
+      .prism(6, 0.55, 0.55, 1.0, '#ff9a75').done();
+    m.flak = pad().box(0, 0, 1.9, 1.9, 0.1, 0.55, '#ffc21a', { side: '#9a6a05' })
+      .prism(8, 0.62, 0.5, 1.1, DARK, { side: '#ff4b3e', inset: 0.7 }).done();
+    m.tank = builder().box(0.72, 0, 0.5, 2.3, -0.6, 0.4, DARK, { side: '#171a24' }).box(-0.72, 0, 0.5, 2.3, -0.6, 0.4, DARK, { side: '#171a24' })
+      .box(0, 0, 1.2, 2.0, -0.4, 0.65, '#ff8a3d', { side: '#a34a14' }).prism(6, 0.55, 0.6, 1.0, WHITE, { side: '#ffb072' }).done();
+    m.sam = pad().box(0, -0.1, 1.5, 1.7, 0.1, 0.5, '#e8443a', { side: '#8e1d1b' })
+      .box(0.42, 0, 0.42, 1.7, 0.5, 1.1, WHITE, { side: '#c9b9a6' }).box(-0.42, 0, 0.42, 1.7, 0.5, 1.1, WHITE, { side: '#c9b9a6' }).done();
+    m.depot = pad().prism(8, 0.62, 0.1, 1.1, '#ffd23f', { x: 0.55, y: 0.45, side: '#a87a0c' })
+      .prism(8, 0.62, 0.1, 1.1, '#ffd23f', { x: -0.6, y: 0.35, side: '#a87a0c' })
+      .prism(8, 0.62, 0.1, 1.1, WHITE, { x: 0, y: -0.7, side: '#a87a0c' }).done();
+    m.generator = pad().prism(4, 1.1, 0.1, 0.8, '#ffd23f', { side: '#a87a0c' })
+      .prism(4, 0.55, 0.7, 1.5, WHITE, { rot: 0.785, side: '#ff9a2e' }).done();
+    m.gate = builder().box(0, 0, 2, 1.7, -3, 0.5, '#ff6a3a', { inset: 0.86, side: '#6e2413' })
+      .box(0, 0, 0.5, 1.0, 0.4, 0.8, WHITE).done(); // stretched to fit the gap
+
+    // ---- Bosses
+    m.anvil = builder()
+      .wings([[1.0, 2.0], [7.2, -0.6], [7.2, -1.8], [1.0, -1.6]], 0, 0.6, '#d8382f', { side: '#7d1b1b', inset: 0.9 })
+      .wings([[4.8, 0.6], [6.0, 0.1], [6.0, -1.7], [4.8, -1.7]], 0.5, 1.1, WHITE, { side: '#b9a48d' })
+      .wings([[2.4, 1.6], [3.6, 1.2], [3.6, -1.8], [2.4, -1.8]], 0.5, 1.2, DARK, { side: STEEL })
+      .wings([[0.4, -3.0], [2.6, -3.8], [2.6, -4.5], [0.4, -4.2]], 0, 0.5, '#ff6b57', { side: '#7d1b1b' })
+      .spine([[4.2, 0.3, 0.3], [2.8, 1.2, 1.4], [-2.2, 1.2, 1.4], [-4.4, 0.4, 0.5]], '#ff6b57', 0, 0.3, '#c22c28')
+      .spine([[3.2, 0.2, 1.0], [2.5, 0.6, 1.75], [1.5, 0.2, 1.6]], '#ffd23f', 0, 0.3, '#c98f12').done();
+    m.leviathan = builder()
+      .prism(8, 5.0, 0, 0.8, '#ff8a3d', { rot: 0.3927, side: '#8a3b10', inset: 0.9 })
+      .prism(8, 3.4, 0.7, 1.3, DARK, { rot: 0.3927, side: STEEL })
+      .prism(8, 1.9, 1.2, 2.0, '#ff4b3e', { side: '#ffd23f' })
+      .prism(4, 0.9, 1.9, 2.5, WHITE).done();
+    m.arm = builder().prism(6, 1.5, 0, 0.9, '#ffc21a', { side: '#8d6206' }).prism(6, 0.8, 0.8, 1.2, DARK).done();
+    m.zenith = builder()
+      .wings([[0.4, 3.2], [2.6, 1.4], [8.2, -2.6], [7.6, -3.6], [2.4, -1.4], [0.4, -2.0]], 0, 0.7, '#ff3d7f', { side: '#7a1238', inset: 0.88 })
+      .wings([[2.2, 1.0], [3.4, 0.1], [3.4, -1.4], [2.2, -1.0]], 0.6, 1.2, WHITE, { side: '#c98ba0' })
+      .wings([[5.0, -1.0], [6.0, -1.7], [6.0, -2.7], [5.0, -2.2]], 0.6, 1.1, '#ffd23f', { side: '#a06f08' })
+      .spine([[4.6, 0.1, 0.2], [2.6, 0.9, 1.4], [-1.4, 1.1, 1.6], [-3.4, 0.2, 0.4]], '#ff7aa8', 0, 0.3, '#d02560')
+      .prism(6, 0.75, 1.5, 2.3, '#ffe94a', { side: '#ff9a2e' }).done();
+    return m;
+  }
+
+  return { build, list: null };
+})();

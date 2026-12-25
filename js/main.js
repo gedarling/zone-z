@@ -1,0 +1,190 @@
+// Input, the frame loop, and moving between menus and flight.
+'use strict';
+
+(() => {
+  const { $, show } = Z.ui;
+  const canvas = $('view'), view = Z.gl.view, save = Z.save.data;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let mode = 'title'; // title, hangar, fly, paused, result
+  let endedAt = 0;
+
+  if (!Z.gl.init(canvas)) { show('nogl'); return; }
+  Z.models.list = Z.models.build();
+
+  // ==== Input ===============================================================
+  const held = new Set();
+  const MOVE = {
+    ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0],
+    ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1],
+  };
+  let finger = null; // { id, px, py, x, y }: x and y are where the plane should go
+
+  function readInput() {
+    let x = 0, y = 0;
+    for (const code of held) if (MOVE[code]) { x += MOVE[code][0]; y += MOVE[code][1]; }
+    x = Math.sign(x);
+    y = Math.sign(y);
+    return {
+      x, y,
+      slow: held.has('ShiftLeft') || held.has('ShiftRight'),
+      fire: save.autofire || held.has('Space') || finger !== null,
+      drag: finger && !x && !y ? finger : null,
+    };
+  }
+  const release = () => { held.clear(); finger = null; };
+
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (mode !== 'paused') Z.sound.unlock();
+    // A fire key still held when the flight ends must not press the results button.
+    if (e.repeat && mode !== 'fly' && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault();
+    if (mode === 'fly') {
+      if (MOVE[e.code] || e.code === 'Space') e.preventDefault();
+      if (e.repeat) return;
+      held.add(e.code);
+      if (e.code === 'KeyB' || e.code === 'KeyX') Z.game.bomb();
+      if (e.code === 'KeyE' || e.code === 'KeyC') Z.game.dive();
+      if (e.code === 'Escape' || e.code === 'KeyP') pause();
+    } else if (mode === 'paused' && !e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) resume();
+  });
+  addEventListener('keyup', e => held.delete(e.code));
+
+  canvas.addEventListener('pointerdown', e => {
+    if (mode !== 'fly' || finger || e.button) return;
+    const p = Z.game.state.player;
+    finger = { id: e.pointerId, px: e.clientX, py: e.clientY, x: p.x, y: Z.game.state.time < 1.2 ? -10 : p.y }; // the fly-in ends at y = -10
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!finger || e.pointerId !== finger.id) return;
+    const gain = 1.25 / view.scale;
+    finger.x = Math.max(0.9 - Z.FIELD_W, Math.min(Z.FIELD_W - 0.9, finger.x + (e.clientX - finger.px) * gain));
+    finger.y = Math.max(-15.4, Math.min(15, finger.y - (e.clientY - finger.py) * gain));
+    finger.px = e.clientX;
+    finger.py = e.clientY;
+  });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => { if (finger?.id === e.pointerId) finger = null; });
+  // iOS only counts the end of a touch as permission to play sound.
+  for (const type of ['pointerdown', 'pointerup', 'touchend']) addEventListener(type, () => { if (mode !== 'paused') Z.sound.unlock(); });
+  addEventListener('contextmenu', e => { if (mode === 'fly') e.preventDefault(); });
+
+  // ==== Moving between screens ==============================================
+  function go(next) {
+    mode = next;
+    release();
+    show(next === 'fly' ? null : next);
+  }
+  function launch() {
+    Z.sound.unlock();
+    Z.game.start(Z.ui.zone, save.upgrades, {
+      banner: Z.ui.banner,
+      toast: Z.ui.toast,
+      hint: () => Z.ui.toast('Ground targets ahead: fly low to hit them', 4000),
+      end(result) {
+        Z.sound.music(0);
+        mode = 'result';
+        endedAt = performance.now();
+        release();
+        Z.ui.settle(result);
+      },
+    });
+    Z.sound.music(Z.LEVELS[Z.ui.zone].root);
+    go('fly');
+  }
+  function pause() {
+    if (mode !== 'fly') return;
+    go('paused');
+    Z.sound.suspend();
+  }
+  function resume() {
+    Z.sound.unlock();
+    go('fly');
+  }
+  function toHangar() {
+    Z.game.dispose();
+    Z.gl.resize();
+    go('hangar');
+  }
+
+  $('play').onclick = () => go('hangar');
+  $('to-title').onclick = () => go('title');
+  $('launch').onclick = launch;
+  $('pause').onclick = pause;
+  $('resume').onclick = resume;
+  $('to-hangar').onclick = () => { if (performance.now() - endedAt > 700) toHangar(); };
+  $('abandon').onclick = () => {
+    Z.sound.unlock();
+    if (Z.game.state.phase === 'won') { Z.game.finish(true); return; } // already won: pay out in full
+    save.credits += Z.game.state.credits;
+    Z.save.write();
+    Z.sound.music(0);
+    toHangar();
+  };
+  $('dive').addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'fly') Z.game.dive(); });
+  // Fires on touch-down rather than on release: a bomb is a panic button.
+  $('bomb').addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'fly') Z.game.bomb(); });
+  for (const b of document.querySelectorAll('[data-toggle]')) {
+    b.onclick = () => {
+      const k = b.dataset.toggle;
+      save[k] = !save[k];
+      Z.save.write();
+      Z.sound.setMuted(!save.sound);
+      Z.ui.drawToggles();
+    };
+  }
+  addEventListener('blur', () => { release(); pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); pause(); Z.sound.suspend(); } });
+
+  // ==== Behind the menus: your plane over the selected zone =================
+  let backdrop = null, backdropZone = -1, backdropWidth = 0, backdropView = 0, drift = 0;
+  function drawMenu(dt) {
+    if (backdropZone !== Z.ui.zone || backdropWidth !== Z.FIELD_W || view.halfW > backdropView + 1) {
+      backdrop?.dispose();
+      backdropZone = Z.ui.zone;
+      backdrop = Z.makeTerrain(Z.LEVELS[backdropZone]);
+      backdropWidth = Z.FIELD_W;
+      backdropView = view.halfW;
+      drift = Z.LEVELS[backdropZone].land[2][0] - 10;
+    }
+    const L = Z.LEVELS[backdropZone], M = Z.models.list, t = performance.now() / 1000;
+    drift += dt * (calm.matches ? 0 : 5);
+    if (drift > L.length) drift = 0;
+    view.camX = 0;
+    Z.gl.begin(0, view.camY, Z.rgb(L.palette.clear));
+    Z.gl.fog(Z.rgb(L.palette.fog), 0.55);
+    backdrop.draw(drift, view);
+    Z.gl.fog([0, 0, 0], 0);
+    Z.gl.clearDepth();
+    const wide = view.halfW > view.halfH;
+    if (mode === 'title' || wide) {
+      const scale = Math.min(3.6, view.halfW * 0.3), sway = calm.matches ? 0.35 : Math.sin(t * 0.6) * 0.5;
+      const x = mode === 'hangar' ? -view.halfW * 0.04 : 0, y = view.camY + (mode === 'title' ? 0.5 : 0);
+      for (const [m, dx] of [[M.player, 0], [M.pod, -1.15], [M.pod, 1.15]]) {
+        if (m === M.pod && !save.upgrades.missile) continue;
+        Z.gl.draw(m, Z.gl.matrix(x + dx * scale * Math.cos(sway), y - (dx ? 0.4 * scale : 0), 4 - dx * scale * Math.sin(sway), 0, sway, scale));
+      }
+    }
+    Z.gl.flush();
+  }
+
+  // ==== Frame loop ==========================================================
+  Z.gl.resize();
+  new ResizeObserver(() => Z.gl.resize(mode !== 'title' && mode !== 'hangar')).observe(canvas);
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (mode === 'title' || mode === 'hangar') { drawMenu(dt); return; }
+    if (mode === 'fly') {
+      Z.game.update(dt, readInput());
+      if (Z.game.state) Z.ui.hud(Z.game.state);
+    }
+    Z.game.render(calm.matches);
+  }
+
+  Z.sound.setMuted(!save.sound);
+  Z.ui.drawToggles();
+  go('title');
+  requestAnimationFrame(frame);
+})();

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zone Z</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A top-down scrolling shooter. Fly the canyons, break the fortress, upgrade between runs.">
+<meta name="theme-color" content="#0e1118">
+<meta property="og:title" content="Zone Z">
+<meta property="og:description" content="A top-down scrolling shooter. Fly the canyons, break the fortress, upgrade between runs.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" role="img" aria-label="Zone Z game view"></canvas>
+
+<div id="hud" hidden>
+  <div class="gauges">
+    <div class="gauge shield"><span>Shield</span><i><b id="shield"></b></i></div>
+    <div class="gauge armor"><span>Armor</span><i><b id="armor"></b></i></div>
+    <p id="extras"></p>
+  </div>
+  <div class="tally">
+    <p id="credits" class="num"></p>
+    <p id="target"></p>
+  </div>
+  <div id="bossbar" hidden><span id="bossname"></span><i><b id="bosshp"></b></i></div>
+  <button id="pause" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+  <button id="dive" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21L3 11h5V3h8v8h5z"/></svg><span id="level"></span></button>
+  <button id="bomb" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l3 7.2 7.8.6-6 5 1.9 7.6L12 17.300l-5.700 4.100 1.900-7.600-6-5 7.800-.6z"/></svg><span id="bombs" class="num"></span></button>
+  <div id="banner" role="status"><strong></strong><span></span></div>
+  <div id="toast" role="status"></div>
+</div>
+
+<section id="title" class="screen" hidden>
+  <h1>Zone Z</h1>
+  <div class="menu">
+    <button class="primary" id="play" type="button">Enter hangar</button>
+    <div class="options">
+      <button class="quiet" data-toggle="sound" type="button"></button>
+      <button class="quiet" data-toggle="autofire" type="button"></button>
+    </div>
+  </div>
+  <dl class="keys">
+    <div class="for-keys"><dt>Move</dt><dd>WASD or arrow keys</dd></div>
+    <div class="for-keys"><dt>Fly high or low</dt><dd>E or C</dd></div>
+    <div class="for-keys"><dt>Bomb</dt><dd>B or X</dd></div>
+    <div class="for-keys"><dt>Fire</dt><dd>Space, if auto-fire is off</dd></div>
+    <div class="for-keys"><dt>Fine control</dt><dd>Hold Shift</dd></div>
+    <div class="for-touch"><dt>Move</dt><dd>Drag anywhere</dd></div>
+    <div class="for-touch"><dt>Fly high or low</dt><dd>Arrow button</dd></div>
+    <div class="for-touch"><dt>Bomb</dt><dd>Star button</dd></div>
+  </dl>
+</section>
+
+<section id="hangar" class="screen" hidden>
+  <header>
+    <h2>Hangar</h2>
+    <p class="wallet"><span id="wallet" class="num"></span> credits</p>
+  </header>
+  <div class="panel zones">
+    <h3>Zone</h3>
+    <div id="zones" role="group" aria-label="Choose a zone"></div>
+    <div id="brief"></div>
+  </div>
+  <div class="panel shop">
+    <h3>Upgrades</h3>
+    <ul id="shop"></ul>
+  </div>
+  <footer>
+    <button class="quiet" id="to-title" type="button">Back to title</button>
+    <button class="primary" id="launch" type="button">Launch</button>
+  </footer>
+</section>
+
+<section id="paused" class="screen modal" hidden>
+  <div class="panel">
+    <h2>Paused</h2>
+    <button class="primary" id="resume" type="button">Resume</button>
+    <button class="quiet" data-toggle="sound" type="button"></button>
+    <button class="quiet" data-toggle="autofire" type="button"></button>
+    <button class="quiet" id="abandon" type="button">Return to hangar, keep credits</button>
+  </div>
+</section>
+
+<section id="result" class="screen modal" hidden>
+  <div class="panel">
+    <h2 id="result-title"></h2>
+    <p id="result-text"></p>
+    <ul id="ledger"></ul>
+    <p class="total"><span>Earned</span><span id="result-total" class="num"></span></p>
+    <button class="primary" id="to-hangar" type="button">Continue to hangar</button>
+  </div>
+</section>
+
+<section id="nogl" class="screen modal" hidden>
+  <div class="panel">
+    <h2>WebGL is turned off</h2>
+    <p>Zone Z draws in 3D and needs WebGL. Turn on hardware acceleration in your browser settings, or try another browser.</p>
+  </div>
+</section>
+<noscript><p style="color:#fff;padding:2rem">Zone Z needs JavaScript to run.</p></noscript>
+
+<!-- Plain scripts, not modules, so opening index.html straight from disk works too. Order matters. -->
+<script src="js/gl.js"></script>
+<script src="js/models.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/data.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

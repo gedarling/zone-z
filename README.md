@@ -1,0 +1,52 @@
+# Zone Z
+
+A top-down, vertically scrolling shooter for the browser. Fly the canyons, break the fortress, and spend what you earn on a better plane.
+
+Plain HTML, CSS and JavaScript with WebGL. No build step, no dependencies, no asset files.
+
+## Play
+
+Open `index.html` in a browser, or host the folder anywhere that serves static files.
+
+| | Keyboard | Touch or mouse |
+|---|---|---|
+| Move | WASD or arrow keys | Drag anywhere |
+| Fire | Automatic, or hold Space with auto-fire off | Automatic |
+| Fly high or low | E or C | Arrow button |
+| Bomb | B or X | Star button |
+| Fine control | Hold Shift | |
+| Pause | P or Esc | Pause button |
+
+Fly **high** to hit aircraft and **low** to hit ground targets, which get white brackets when your guns can reach them. Flying low also takes you under aircraft, but bullets still find you.
+
+Only the peaks are solid. Their bright rim is the exact edge, and hitting one costs 30 armor and shield and knocks you back. The playfield widens on wide screens, including phones held sideways, and stays narrow on phones held upright.
+
+## GitHub Pages
+
+The site is the root of the repository. In **Settings > Pages**, choose **Deploy from a branch**, then your branch and `/ (root)`. All paths are relative, so it works from `username.github.io/repo-name/`. The `.nojekyll` file tells Pages to serve the files as they are.
+
+## Code
+
+| File | What it does |
+|---|---|
+| `js/data.js` | Weapons, shop prices, enemy stats and the three zones |
+| `js/game.js` | The flight: player, enemy behavior, bosses, bullets, pickups, drawing |
+| `js/terrain.js` | The landscape in four layers, its landmarks, and collision with peaks |
+| `js/models.js` | Aircraft and buildings, built from facets in code |
+| `js/gl.js` | Small WebGL renderer |
+| `js/ui.js` | Saved progress, hangar, results, in-flight display |
+| `js/main.js` | Input, frame loop, screen changes |
+| `js/sound.js` | Synthesized effects and music |
+
+### Adding a zone
+
+Add an entry to `Z.LEVELS` in `js/data.js`:
+
+- `land` is a list of `[distance, ruggedness]`. 0 is open country and 1 is dense mountains. A clear route is always kept, and wide screens get two.
+- `seed` picks a different landscape, and `viaducts` lists where bridges cross it.
+- `script` lists what appears and where. `one` places a single enemy, `line` a row, and `stream` a column. `x` runs from -12 to 12 and stretches to fit wide screens. `gift` makes an enemy drop a chosen power-up.
+- `target` is the zone's objective, and `boss` names an entry in `Z.ENEMIES`.
+
+A new enemy needs stats in `Z.ENEMIES`, a model in `js/models.js`, and a function in `BRAINS` in `js/game.js`, all under the same name.
+
+Progress is saved in the browser under the `zone-z-save` key in local storage.
