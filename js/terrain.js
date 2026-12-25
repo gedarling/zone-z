@@ -169,7 +169,9 @@ Z.makeTerrain = level => {
     }
     rows.set(j, r);
     return r;
-  }  // Value at any point. Each grid square is two flat triangles, split the same
+  }
+
+  // Value at any point. Each grid square is two flat triangles, split the same
   // way the mesh splits them.
   const flipped = (i, j) => ((i + j) & 1) === 0;
   function value(kind, x, Y) {
