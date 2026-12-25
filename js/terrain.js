@@ -4,6 +4,9 @@
 // of the blocks at flight height (z = 0), which you can't. The land is a grid of
 // square cells, each four tiles. Outside corners of a block are cut at 45 degrees.
 //
+// The ground has its own relief: terraces, ramps and water. It is all well below low
+// flight, so it is only there to look at and for tanks to drive over.
+//
 // The camera sees flight height 1:1, so a block's bright rim is its exact collision
 // edge. The ground is further away, so it scrolls slower.
 'use strict';
@@ -16,18 +19,18 @@ Z.hash = (a, b = 0, c = 0) => {
 
 // What gives each zone its character. `grain` is how wide and long the blocks run.
 Z.THEMES = {
-  // Long walls.
-  canyon: { grain: [10, 40] },
-  // Scattered bergs.
-  floes: { grain: [9, 10] },
-  // Bunkers and straight lanes, the same on both sides.
+  // Long walls with stepped shoulders, a river, and roads that bridge it.
+  canyon: { grain: [10, 40], road: 17, river: true, benches: true },
+  // Ice floes and scattered bergs on open sea.
+  floes: { grain: [9, 10], sea: true },
+  // Bunkers, canals and a runway, the same on both sides.
   fortress: { mirror: true },
 };
 
 Z.makeTerrain = level => {
   const { palette: P, seed } = level, theme = Z.THEMES[level.theme];
   const FW = Z.FIELD_W;
-  const GROUND = -10, WATER = -12;
+  const GROUND = -10, WATER = -12, TERRACE = -7.6;
   const TILE = 2, CELL = TILE * 2, CHUNK = 10; // CHUNK is in tiles
   const EDGE = Math.max(60, Z.gl.view.halfW * 1.3 + 6); // how far to each side the ground is drawn
   const rnd = (a, b, c = 0) => Z.hash(a, b, seed * 97 + c);
@@ -206,35 +209,102 @@ Z.makeTerrain = level => {
     return { nx, ny, depth };
   }
 
+  // ---- Relief on the ground ------------------------------------------------
+  const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const wrap = (j, n) => ((j % n) + n) % n;
+  const road = j => !!theme.road && wrap(j, theme.road) === 5;
+  const runway = (i, j) => !!theme.mirror && across(i) === 0 && density(mid(j)) < 0.7;
+  const wet = memo((i, j) => {
+    if (road(j) || runway(i, j)) return false;
+    const x = mid(i), Y = mid(j);
+    if (theme.river) return Math.abs(x - river(Y)) < 2.4 + noise(j / 4, 3, 61) * 2.4;
+    if (theme.sea) return noise(x / 15, Y / 13, 62) * 0.75 + noise(x / 6, Y / 6, 63) * 0.25 > 0.5;
+    const s = Math.floor(j / 14); // canals: a straight cut in each stretch, with a crossing
+    return rnd(s, 1, 64) < 0.8 && across(i) === 2 + Math.floor(rnd(s, 2, 64) * 4) && wrap(j, 14) !== 6 && wrap(j, 14) !== 13;
+  });
+  const flat = (i, j) => !isBlock(i, j) && !wet(i, j);
+  const raised = memo((i, j) => {
+    if (!flat(i, j) || road(j) || runway(i, j)) return false;
+    if (theme.mirror) {
+      const a = across(i);
+      return a % 5 !== 0 && wrap(j, 7) > 1 && rnd(Math.floor(a / 5), Math.floor(j / 7), 70) < 0.5;
+    }
+    const v = noise(mid(i) / 10, mid(j) / 15, 70);
+    return v > 0.6 || (!!theme.benches && v > 0.36 && SIDES.some(([a, b]) => isBlock(i + a, j + b)));
+  });
+  // Ramps run from open ground up to a terrace. This is the side they rise towards.
+  const ramp = memo((i, j) => {
+    if (!flat(i, j) || raised(i, j) || road(j) || runway(i, j) || rnd(across(i), j, 71) > 0.35) return -1;
+    return SIDES.findIndex(([a, b]) => raised(i + a, j + b) && flat(i - a, j - b) && !raised(i - a, j - b) && !raised(i + b, j + a) && !raised(i - b, j - a));
+  });
+  // Height at (x, Y) taken as part of cell (i, j), whose edges can be higher than next door.
+  function heightIn(i, j, x, Y) {
+    if (isBlock(i, j)) return GROUND;
+    if (wet(i, j)) return WATER;
+    if (raised(i, j)) return TERRACE;
+    const r = ramp(i, j);
+    if (r < 0) return GROUND;
+    const [a, b] = SIDES[r];
+    return GROUND + (TERRACE - GROUND) * clamp(((x - mid(i)) * a + (Y - mid(j)) * b) / CELL + 0.5, 0, 1);
+  }
+  const floor = (x, Y) => heightIn(Math.floor(x / CELL), Math.floor(Y / CELL), x, Y);
+
   // ---- Places for things to stand or fly -----------------------------------
-  const wet = memo((i, j) => !!P.water && Math.abs(mid(i) - river(mid(j))) < 2.4 + noise(j / 4, 3, 61) * 2.4);
-  // Pyramids on low plinths, for scenery.
-  const plinth = memo((i, j) => !isBlock(i, j) && !wet(i, j) && rnd(i, j, 22) < 0.05);
+  // Scenery stands on some of the empty cells.
+  const prop = memo((i, j) => !isBlock(i, j) && !road(j) && !runway(i, j) && ramp(i, j) < 0 && (!wet(i, j) || !!theme.sea) && rnd(across(i), j, 22) < 0.07);
+  const pads = new Set(); // cells kept for one ground target each, with a landing pad drawn under it
   function buildable(x, Y, margin = 1.5) {
+    const z = floor(x, Y);
     return [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => {
       const i = Math.floor((x + a * margin) / CELL), j = Math.floor((Y + b * margin) / CELL);
-      return !isBlock(i, j) && !wet(i, j) && !plinth(i, j);
+      return flat(i, j) && ramp(i, j) < 0 && !prop(i, j) && heightIn(i, j, x, Y) === z;
     });
+  }
+  // Would a terrace just down the screen hide the feet of something standing here?
+  const sunken = (x, Y) => { const i = Math.floor(x / CELL), j = Math.floor(Y / CELL); return !raised(i, j) && (raised(i, j - 1) || ramp(i, j - 1) >= 0); };
+  // Can something on tracks move from here to `ahead`? Ramps are fine, steps are not.
+  function drivable(x, Y, ahead) {
+    if (sunken(ahead, Y)) return false;
+    const step = ahead < x ? -0.5 : 0.5, n = Math.ceil(Math.abs(ahead - x) / 0.5);
+    for (const side of [-1.2, 1.2]) {
+      let last = floor(x, Y + side);
+      for (let k = 0; k <= n; k++) {
+        const i = Math.floor((x + k * step) / CELL), j = Math.floor((Y + side) / CELL), z = floor(x + k * step, Y + side);
+        if (!flat(i, j) || prop(i, j) || pads.has(keyOf(i, j)) || Math.abs(z - last) > 0.35 || Math.abs(z - floor(x + k * step, Y)) > 0.1) return false;
+        last = z;
+      }
+    }
+    return true;
   }
   // Follow the line of sight up from this spot at a few points in its trip down the
   // screen. Can the camera see it, and can a plane fly over where it appears?
   function exposed(x, Y) {
-    if (Math.abs(x) > (FW - 0.9) * (Z.CAM_HEIGHT - GROUND) / Z.CAM_HEIGHT) return false;
+    const from = floor(x, Y);
+    if (Math.abs(x) > (FW - 0.9) * (Z.CAM_HEIGHT - from) / Z.CAM_HEIGHT) return false;
     return [13, 6, -1].every(y => {
-      const wy = y * (1 - GROUND / Z.CAM_HEIGHT) - GROUND * Z.TILT; // how far up the map it is when it appears at y
-      return [GROUND * 0.7, GROUND * 0.35, 0].every(z => {
-        const k = (Z.CAM_HEIGHT - z) / (Z.CAM_HEIGHT - GROUND);
-        return !near(x * k, Y - wy + (wy + GROUND * Z.TILT) * k - z * Z.TILT, 0.9);
+      const wy = y * (1 - from / Z.CAM_HEIGHT) - from * Z.TILT; // how far up the map it is when it appears at y
+      return [from * 0.7, from * 0.35, 0].every(z => {
+        const k = (Z.CAM_HEIGHT - z) / (Z.CAM_HEIGHT - from);
+        return !near(x * k, Y - wy + (wy + from * Z.TILT) * k - z * Z.TILT, 0.9);
       });
     });
   }
-  // The nearest good spot to (x, Y) for something that stands on the ground.
-  function site(x, Y) {
-    for (const far of [0, 8, 14]) for (let d = 0; d < FW * 2.4; d += 1) for (const dy of [0, 2, -2, 4, -4, 6, -6]) for (const s of d ? [1, -1] : [1]) {
-      const tx = x + d * s, tY = Y + far + dy; // further along only if nothing nearer will do
-      if (buildable(tx, tY) && exposed(tx, tY)) return { x: tx, Y: tY };
+  // The nearest good cell to (x, Y) for something that stands on the ground. Tanks
+  // also want room to drive, and a cell no other tank starts in.
+  const parked = new Set();
+  const roomy = (x, Y) => [-4, 4].some(d => drivable(x, Y, x + d) && exposed(x + d / 2, Y));
+  function site(x, Y, tank = false) {
+    const ci = Math.floor(x / CELL), cj = Math.floor(Y / CELL), reach = Math.ceil(FW * 2.4 / CELL);
+    for (const far of [0, 2, 4, 6, 8]) for (let d = 0; d < reach; d++) for (const dj of [0, 1, -1]) for (const s of d ? [1, -1] : [1]) {
+      const i = ci + d * s, j = cj + far + dj; // further along only if nothing nearer will do
+      if (!pads.has(keyOf(i, j)) && !sunken(mid(i), mid(j)) && buildable(mid(i), mid(j)) && exposed(mid(i), mid(j)) && (!tank || (!parked.has(keyOf(i, j)) && roomy(mid(i), mid(j))))) return { x: mid(i), Y: mid(j) };
     }
-    return { x: nearestRoute(x, Y), Y };
+    return tank ? site(x, Y) : { x: nearestRoute(x, Y), Y };
+  }
+  function reserve(x, Y, tank = false) {
+    const spot = site(x, Y, tank);
+    (tank ? parked : pads).add(keyOf(Math.floor(spot.x / CELL), Math.floor(spot.Y / CELL)));
+    return spot;
   }
   // Keep a flyer that travels with the terrain out over open air.
   function airway(x, Y, sway = 0) {
@@ -265,14 +335,19 @@ Z.makeTerrain = level => {
     }
     // A wall from the edge pq down to z, in stripes. Its colour depends on which way
     // it faces: the light comes from the left.
-    function wall(p, q, z, stripes = 2) {
+    // The foot can slope, as [z at p, z at q]. `soft` fades it towards the ground colour,
+    // so relief you can fly over never looks like a solid block.
+    const earth = Z.rgb(P.ground[0]);
+    function wall(p, q, foot, stripes = 2, soft = 0) {
+      const [zp, zq] = Array.isArray(foot) ? foot : [foot, foot];
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / len, ny = (p[0] - q[0]) / len;
       const c = nx < -0.9 ? bright : nx > 0.9 ? dark : ny < 0 ? (nx < -0.1 ? mix(bright, front, 0.5) : nx > 0.1 ? mix(front, dark, 0.5) : front) : dark;
-      const at = (t, h) => { const m = mix(p, q, t); return [m[0] + nx * 0.02, m[1] + ny * 0.02, h]; };
-      face([p, q, [q[0], q[1], z], [p[0], p[1], z]], line);
+      const paint = soft ? mix(c, earth, soft) : c;
+      const at = (t, low) => { const m = mix(p, q, t); return [m[0] + nx * 0.02, m[1] + ny * 0.02, low ? zp + (zq - zp) * t : m[2]]; };
+      face([p, q, [q[0], q[1], zq], [p[0], p[1], zp]], line);
       for (let k = 0; k < stripes; k++) {
         const a = (k + 0.07) / stripes, b = (k + 0.93) / stripes;
-        face([at(a, p[2]), at(b, p[2]), at(b, z), at(a, z)], c);
+        face([at(a), at(b), at(b, true), at(a, true)], paint);
       }
     }
     // Blocks throw long shadows to the lower right.
@@ -289,8 +364,65 @@ Z.makeTerrain = level => {
         face([p, q, tip].map(lift), white, shade);
       });
     }
+    const ngon = (x, Y, z, r, n = 8) => Array.from({ length: n }, (_, k) => { const a = (k + 0.5) / n * Math.PI * 2; return [x + Math.cos(a) * r, Y + Math.sin(a) * r, z]; });
+    const square = (x, Y, z, r) => [[x - r, Y - r, z], [x + r, Y - r, z], [x + r, Y + r, z], [x - r, Y + r, z]];
+    // A raised drum or slab: striped sides and a flat top.
+    function slab(shape, foot, top, stripes) {
+      shape.forEach((p, k) => wall(p, shape[(k + 1) % shape.length], foot, stripes, 0.15));
+      tile(shape, top, 0.85, 0.08);
+    }
+    // Flat paint, a little above the tiles.
+    const patch = (x0, y0, x1, y1, z, c, shade) => face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], c, shade);
+    const stone = Z.rgb(P.top[0]), chalk = mix(rim, earth, 0.45), hazard = mix(bright, earth, 0.15);
 
-    const half = TILE / 2, SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    function scenery(i, j) {
+      const x = mid(i), Y = mid(j), z = heightIn(i, j, x, Y), kind = rnd(across(i), j, 24);
+      if (theme.sea) { // ice peaks, on land and adrift
+        pyramid(x - 0.2, Y + 0.2, z, 1.5, 1.9);
+        if (kind < 0.6) pyramid(x + 1.25, Y - 1.25, z, 0.65, 0.9);
+      } else if (theme.mirror) { // silos and vents
+        if (kind < 0.55) { slab(ngon(x, Y, z + 1.8, 1.6), z, stone, 1); face(ngon(x, Y, z + 1.9, 0.75), dark); } else for (const s of [-1, 1]) slab(square(x + s * 0.85, Y, z + 1, 0.6), z, stone, 1);
+      } else if (kind < 0.5) { // mesas
+        slab(square(x, Y, z + 1, 1.7), z, stone);
+        slab(square(x, Y, z + 2, 1), z + 1, stone);
+      } else {
+        slab(square(x, Y, z + 0.9, 1.7), z, stone);
+        pyramid(x, Y, z + 0.95, 1.3, 1);
+      }
+    }
+    // Everything painted on one cell: ramp stripes, roads, runways and landing pads.
+    function markings(i, j) {
+      const x = mid(i), Y = mid(j), z = heightIn(i, j, x, Y) + 0.07, r = ramp(i, j), k = lit(x, Y);
+      if (r >= 0) {
+        const [a, b] = SIDES[r], rise = (TERRACE - GROUND) / CELL;
+        const at = (u, v) => [x + a * u - b * v, Y + b * u + a * v, z + rise * u + 0.03];
+        for (const u of [-1.3, 0.1]) for (const s of [-1, 1]) { // arrows pointing up the slope
+          const arrow = [at(u + 0.5, 0), at(u + 1.1, 0), at(u + 0.5, 1.4 * s), at(u - 0.1, 1.4 * s)];
+          face(arrow, chalk, k);
+        }
+      } else if (road(j)) {
+        for (const s of [-1, 1]) patch(x - 2, Y + s * 1.7 - 0.08, x + 2, Y + s * 1.7 + 0.08, z, chalk, k * 0.8);
+        patch(x - 1, Y - 0.13, x + 1, Y + 0.13, z, hazard, k);
+      } else if (runway(i, j)) {
+        const s = i < 0 ? -1 : 1; // the runway is two cells wide
+        patch(x + s * 1.5 - 0.1, Y - 2, x + s * 1.5 + 0.1, Y + 2, z, chalk, k * 0.8);
+        if (wrap(j, 9) === 4) for (const d of [-1, 0, 1]) patch(x + d * 0.9 - 0.2, Y - 1.4, x + d * 0.9 + 0.2, Y + 1.4, z, chalk, k);
+        else if (i === 0) patch(-0.16, Y - 1.1, 0.16, Y + 1.1, z, chalk, k);
+      }
+      if (pads.has(keyOf(i, j))) {
+        face(ngon(x, Y, z + 0.03, 1.95), hazard, k);
+        face(ngon(x, Y, z + 0.06, 1.72), line, k);
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const cx = x + a * 1.65, cy = Y + b * 1.65; patch(cx - 0.18, cy - 0.18, cx + 0.18, cy + 0.18, z + 0.03, chalk, k); }
+      }
+    }
+    // The height of the ground at (x, Y) in one tile. Under a cut corner it is plain ground;
+    // under the rest of a block there is none to see.
+    function tileHeight(ti, tj, x, Y) {
+      const i = ti >> 1, j = tj >> 1;
+      if (!isBlock(i, j)) return heightIn(i, j, x, Y);
+      return cut(i, j, ti & 1 ? 1 : -1, tj & 1 ? 1 : -1) ? GROUND : null;
+    }
+    const half = TILE / 2;
     for (let tj = n * CHUNK; tj < (n + 1) * CHUNK; tj++) for (let ti = -Math.ceil(EDGE / TILE); ti < EDGE / TILE; ti++) {
       const i = ti >> 1, j = tj >> 1, x = (ti + 0.5) * TILE, Y = (tj + 0.5) * TILE;
       const sx = ti & 1 ? 1 : -1, sy = tj & 1 ? 1 : -1; // which corner of its cell this tile is
@@ -298,22 +430,34 @@ Z.makeTerrain = level => {
       const block = isBlock(i, j), trimmed = block && cut(i, j, sx, sy);
 
       if (!block || trimmed) {
-        const water = !block && wet(i, j), z = water ? WATER : GROUND;
-        const paint = water ? P.water : noise(x / 11, Y / 17, 51) > 0.72 ? P.accent : P.ground;
+        const water = !block && wet(i, j), high = !block && raised(i, j), slope = block ? -1 : ramp(i, j);
+        const paint = water ? P.water : high ? P.raised : noise(x / 11, Y / 17, 51) > 0.72 && !road(j) && !runway(i, j) ? P.accent : P.ground;
+        const tone = slope < 0 ? 1 : [0.86, 1.3, 1.15, 0.72][slope]; // by the way a ramp faces, lit from the left
         // Quarter tiles share the shading, so shadow edges are finer than the grid.
-        const c = pick(paint, ti, tj), b = box(half, z), m = [x, Y, z];
+        const c = pick(paint, ti, tj), at = p => [p[0], p[1], block ? GROUND : heightIn(i, j, p[0], p[1])], b = box(half, 0).map(at), m = at([x, Y]);
         face(b, line, lit(x, Y));
         const e = b.map((p, k) => mix(p, b[(k + 1) % 4], 0.5));
         for (let k = 0; k < 4; k++) {
           const quarter = [b[k], e[k], m, e[(k + 3) % 4]].map(p => { const q = mix(p, m, 0.05); return [q[0], q[1], q[2] + 0.03]; });
-          face(quarter, c, lit((b[k][0] + x) / 2, (b[k][1] + Y) / 2));
+          face(quarter, c, tone * lit((b[k][0] + x) / 2, (b[k][1] + Y) / 2));
         }
-        if (water) SIDES.forEach(([a, d], k) => {
+        // Wherever this tile stands higher than the next, its side shows.
+        if (!water) SIDES.forEach(([a, d], k) => {
           const oi = (ti + a) >> 1, oj = (tj + d) >> 1;
-          if (isBlock(oi, oj) || wet(oi, oj)) return;
-          const top = box(half, GROUND);
-          wall(top[(k + 1) % 4], top[k], WATER); // banks face inwards
+          const p = b[k], q = b[(k + 1) % 4], foot = [p, q].map(v => tileHeight(ti + a, tj + d, v[0], v[1]));
+          if ((oi === i && oj === j) || foot[0] === null) return;
+          if (p[2] - foot[0] < 0.01 && q[2] - foot[1] < 0.01) return;
+          if (p[2] < foot[0] - 0.01 || q[2] < foot[1] - 0.01) return;
+          wall(p, q, foot, 2, 0.3);
+          if (slope < 0) { // a thin light edge along the drop
+            const lift = v => [v[0], v[1], v[2] + 0.06], ix = -a * 0.14, iy = -d * 0.14;
+            face([p, q, [q[0] + ix, q[1] + iy, q[2]], [p[0] + ix, p[1] + iy, p[2]]].map(lift), chalk, lit(x, Y) * 0.8);
+          }
         });
+        if (!block && sx > 0 && sy > 0) {
+          markings(i, j);
+          if (prop(i, j) && !pads.has(keyOf(i, j))) scenery(i, j);
+        }
       }
       if (block) {
         let shape = box(half, 0);
@@ -336,11 +480,6 @@ Z.makeTerrain = level => {
         });
         // Pyramids mark the middle of the bigger blocks.
         if (sx > 0 && sy > 0 && rnd(i, j, 23) < 0.22 && [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]].every(([a, b]) => isBlock(i + a, j + b))) pyramid((i + 1) * CELL, (j + 1) * CELL, 0.04, 1.6, 1.1);
-      } else if (plinth(i, j) && sx > 0 && sy > 0) {
-        const cx = mid(i), cy = mid(j), r = 1.7, z = GROUND + 1.2, b = [[cx - r, cy - r, z], [cx + r, cy - r, z], [cx + r, cy + r, z], [cx - r, cy + r, z]];
-        b.forEach((p, k) => wall(p, b[(k + 1) % 4], GROUND));
-        tile(b, Z.rgb(P.top[0]), 0.8);
-        pyramid(cx, cy, z + 0.05, 1.3, 1.3);
       }
     }
     return Z.gl.mesh(out);
@@ -361,7 +500,7 @@ Z.makeTerrain = level => {
   }
 
   return {
-    GROUND, hit, solid, buildable, exposed, site, airway, nearestRoute, draw,
+    GROUND, hit, solid, floor, buildable, drivable, exposed, site, reserve, airway, nearestRoute, draw,
     dispose() { for (const m of chunks.values()) Z.gl.free(m); chunks.clear(); },
   };
 };

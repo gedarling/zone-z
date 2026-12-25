@@ -40,6 +40,11 @@ Z.game = (() => {
       credits: 0, luck: 0.3, shake: 0,
       spawned: 0, killed: 0, targets: 0, rockHits: 0,
     };
+    // Pick spots for ground targets now, so landing pads can be drawn under the fixed
+    // ones. Tanks go last, to keep clear of the pads.
+    for (const tank of [false, true]) for (const s of S.queue) {
+      if (Z.ENEMIES[s.type].ground && (s.type === 'tank') === tank) s.spot = S.terrain.reserve(s.x, s.Y, tank);
+    }
     hooks.banner(level.name, level.target.label);
     return S;
   }
@@ -283,10 +288,10 @@ Z.game = (() => {
     };
     e.maxHp = e.hp;
     if (info.ground) {
-      const spot = S.terrain.site(x, opts.Y);
+      const spot = opts.spot || S.terrain.site(x, opts.Y);
       e.wx = spot.x;
       e.wy = spot.Y;
-      e.z = S.terrain.GROUND + 0.5;
+      e.z = S.terrain.floor(e.wx, e.wy) + 0.5;
       e.scale = 1.2;
       e.yaw = 0;
       place(e);
@@ -465,8 +470,9 @@ Z.game = (() => {
     // Rolls back and forth over open ground, firing single heavy shots.
     tank(e, dt) {
       e.dir = e.dir || (e.seed > Math.PI ? 1 : -1);
-      const next = e.wx + e.dir * 0.8, ahead = S.terrain.buildable(next, e.wy) && S.terrain.exposed(next, e.wy);
-      if (ahead) e.wx += e.dir * 2 * dt; else if (every(e, 'turn', 0.6, dt, 0)) e.dir = -e.dir;
+      const T = S.terrain, free = dir => T.drivable(e.wx, e.wy, e.wx + dir * 2) && T.exposed(e.wx + dir * 0.8, e.wy);
+      if (free(e.dir)) e.wx += e.dir * 2 * dt; else if (every(e, 'turn', 0.6, dt, 0) && free(-e.dir)) e.dir = -e.dir;
+      e.z = Math.max(T.floor(e.wx - 1, e.wy), T.floor(e.wx + 1, e.wy)) + 0.5; // ride up over ramps
       e.yaw = -e.dir * Math.PI / 2;
       const a = aim(e);
       e.yaw2 = a - Math.PI / 2;
@@ -848,8 +854,13 @@ Z.game = (() => {
   // Shadows fall on the ground, down and to the right.
   // `lift` is height: the shadow of something low is close by and dark.
   function shadow(mesh, x, y, yaw, roll, scale, lift = 1) {
-    const z = S.terrain.GROUND + 0.3, k = (CAM - z) / CAM;
-    const wx = view.camX + (x + 2.4 * lift - view.camX) * k, wy = view.camY + (y - 2.6 * lift - view.camY) * k - z * Z.TILT;
+    let z = S.terrain.GROUND + 0.3, wx, wy;
+    for (let pass = 0; pass < 2; pass++) { // find the spot, then again at the height of the ground there
+      const k = (CAM - z) / CAM;
+      wx = view.camX + (x + 2.4 * lift - view.camX) * k;
+      wy = view.camY + (y - 2.6 * lift - view.camY) * k - z * Z.TILT;
+      if (!pass) z = S.terrain.floor(wx, wy + S.dist) + 0.3;
+    }
     Z.gl.draw(mesh, Z.gl.matrix(wx, wy, z, yaw, roll, scale * 1.1, 0, 0.01), SHADOW, 0.38 + 0.3 * (1 - lift));
   }
 
