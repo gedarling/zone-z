@@ -175,7 +175,6 @@ Z.ui = (() => {
       $('bomb').setAttribute('aria-label', `Drop bomb, ${v} left`);
     });
     set('low', p.low, v => {
-      $('level').textContent = v ? 'Low' : 'High';
       $('dive').classList.toggle('low', v);
       $('dive').setAttribute('aria-label', v ? 'Flying low, hitting ground targets. Climb' : 'Flying high, hitting aircraft. Dive');
     });

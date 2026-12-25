@@ -105,9 +105,10 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; padding: 10px 18px; background: rgba(14, 17, 24, .72); }
 .keys div { display: flex; gap: 8px; }
 .keys dt { color: var(--dim); }
-.for-touch { display: none !important; }
+.for-touch, #dive { display: none !important; }
 @media (hover: none) and (pointer: coarse) {
   .for-touch { display: flex !important; }
+  #dive { display: grid !important; }
   .for-keys { display: none !important; }
 }
 
@@ -192,8 +193,8 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 #pause { top: calc(6px + var(--t)); right: calc(6px + var(--r)); width: 48px; height: 48px; }
 #pause svg, #bomb svg, #dive svg { width: 26px; height: 26px; fill: var(--text); stroke: var(--ink); stroke-width: 3; paint-order: stroke; }
 #bomb { right: calc(16px + var(--r)); bottom: calc(18px + var(--b)); width: 72px; height: 72px; background: rgba(14, 17, 24, .72); border: 2px solid var(--gold); border-radius: 50%; }
-#dive { left: calc(16px + var(--l)); bottom: calc(18px + var(--b)); width: 72px; height: 72px; background: rgba(14, 17, 24, .72); border: 2px solid var(--cyan); font-weight: 700; line-height: 1; }
-#dive svg { fill: var(--cyan); margin-top: 6px; }
+#dive { left: calc(16px + var(--l)); bottom: calc(18px + var(--b)); width: 72px; height: 72px; background: rgba(14, 17, 24, .72); border: 2px solid var(--cyan); border-radius: 50%; }
+#dive svg { width: 32px; height: 32px; fill: var(--cyan); }
 #dive.low { border-color: var(--gold); }
 #dive.low svg { fill: var(--gold); transform: rotate(180deg); }
 #bomb svg { fill: var(--gold); margin-top: 6px; }

@@ -45,6 +45,12 @@ Z.models = (() => {
         self.slab(points, z0, z1, color, opts);
         return self.slab(points.map(([x, y]) => [-x, y]), z0, z1, color, opts);
       },
+      // A thin four-cornered sheet at any angle, on both sides of the centre line.
+      sheets(points, color) {
+        quad(...points, color);
+        quad(...points.map(([x, y, z]) => [-x, y, z]), color);
+        return self;
+      },
       prism(sides, r, z0, z1, color, { x = 0, y = 0, rot = 0, inset = 0.8, side = color } = {}) {
         const pts = Array.from({ length: sides }, (_, i) => {
           const a = rot + i / sides * Math.PI * 2;
@@ -64,12 +70,25 @@ Z.models = (() => {
   function build() {
     const m = {};
 
+    // A fifth-generation fighter: chined nose, clipped-diamond wings, canted twin
+    // tails, large tailplanes and flat nozzles.
     m.player = builder()
-      .wings([[0.3, 0.75], [1.75, -0.65], [1.75, -1.1], [0.3, -0.85]], 0, 0.22, '#e9eef5', { side: '#9fb0c4' })
-      .wings([[1.25, -0.2], [1.75, -0.65], [1.75, -1.1], [1.25, -1.02]], 0.1, 0.3, '#35d6e8', { inset: 0.9 })
-      .wings([[0.2, -1.15], [0.85, -1.75], [0.85, -2.0], [0.2, -1.8]], 0.05, 0.25, '#35d6e8')
-      .spine([[2.3, 0.02, 0.05], [1.3, 0.28, 0.42], [0.1, 0.42, 0.6], [-1.2, 0.42, 0.5], [-1.9, 0.26, 0.3]], '#ffffff', 0, 0.1, '#cfd9e6')
-      .spine([[1.25, 0.04, 0.5], [0.8, 0.2, 0.72], [0.1, 0.18, 0.76], [-0.3, 0.03, 0.62]], GLASS, 0, 0.12, '#0f3247')
+      .wings([[0.5, 0.72], [1.82, -0.5], [1.82, -0.84], [1.3, -1.12], [0.5, -1.3]], 0, 0.2, '#d3dce7', { side: '#8d9db1', inset: 0.9 })
+      .wings([[0.42, -1.25], [1.18, -1.78], [1.18, -2.02], [0.78, -2.36], [0.42, -2.05]], 0, 0.16, '#c3cedb', { side: '#8595aa', inset: 0.88 })
+      .slab([[0, 2.55], [0.24, 1.75], [0.36, 1.12], [0.64, 0.78], [0.66, -1.0], [0.5, -1.9], [-0.5, -1.9], [-0.66, -1.0], [-0.64, 0.78], [-0.36, 1.12], [-0.24, 1.75]], 0.05, 0.42, '#e6ecf3', { side: '#9eadc0', inset: 0.8 })
+      .spine([[2.3, 0.02, 0.02], [1.5, 0.2, 0.22], [0.5, 0.3, 0.34], [-0.9, 0.3, 0.26], [-1.8, 0.2, 0.08]], '#ffffff', 0, 0.38, '#bcc8d6')
+      .sheets([[0.42, 0.92, 0.45], [0.62, 0.7, 0.45], [0.5, 0.55, 0.47], [0.34, 0.7, 0.47]], '#39465a') // intakes
+      .box(0.25, -1.98, 0.4, 0.34, 0.1, 0.36, '#39465a', { side: '#1f2733', inset: 0.85 })
+      .box(-0.25, -1.98, 0.4, 0.34, 0.1, 0.36, '#39465a', { side: '#1f2733', inset: 0.85 })
+      .sheets([[0.52, -0.62, 0.4], [0.9, -1.12, 1.15], [0.94, -1.48, 1.15], [0.6, -1.6, 0.4]], '#aab8ca') // canted tails
+      .spine([[1.62, 0.03, 0.3], [1.25, 0.17, 0.52], [0.78, 0.19, 0.56], [0.3, 0.04, 0.42]], '#e8ae3f', 0, 0.38, '#8a5d1c')
+      .done();
+    // Running lights, drawn separately so they can change colour with height.
+    m.lights = builder()
+      .sheets([[1.62, -0.36, 0.3], [1.86, -0.52, 0.3], [1.86, -0.86, 0.3], [1.62, -0.96, 0.3]], WHITE)
+      .sheets([[0.66, 0.55, 0.3], [1.6, -0.33, 0.3], [1.6, -0.47, 0.3], [0.66, 0.4, 0.3]], WHITE)
+      .sheets([[0.86, -1.1, 1.2], [0.95, -1.14, 1.2], [0.99, -1.48, 1.2], [0.88, -1.5, 1.2]], WHITE)
+      .sheets([[0.98, -1.76, 0.24], [1.2, -1.8, 0.24], [1.2, -2.02, 0.24], [0.98, -2.16, 0.24]], WHITE)
       .done();
     m.pod = builder().spine([[0.55, 0.03, 0.05], [0.2, 0.16, 0.3], [-0.6, 0.16, 0.25]], '#ffd23f', 0, 0.2, '#d99f1c').done();
     m.drone = builder()

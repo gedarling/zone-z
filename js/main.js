@@ -4,7 +4,7 @@
 (() => {
   const { $, show } = Z.ui;
   const canvas = $('view'), view = Z.gl.view, save = Z.save.data;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(hover: none) and (pointer: coarse)');
   let mode = 'title'; // title, hangar, fly, paused, result
   let endedAt = 0;
 
@@ -79,7 +79,7 @@
     Z.game.start(Z.ui.zone, save.upgrades, {
       banner: Z.ui.banner,
       toast: Z.ui.toast,
-      hint: () => Z.ui.toast('Ground targets ahead: fly low to hit them', 4000),
+      hint: () => Z.ui.toast(touch.matches ? 'Tap the arrow to fly low and hit ground targets' : 'Press E to fly low and hit ground targets', 4000),
       end(result) {
         Z.sound.music(0);
         mode = 'result';
@@ -159,6 +159,7 @@
     if (mode === 'title' || wide) {
       const scale = Math.min(3.6, view.halfW * 0.3), sway = calm.matches ? 0.35 : Math.sin(t * 0.6) * 0.5;
       const x = mode === 'hangar' ? -view.halfW * 0.04 : 0, y = view.camY + (mode === 'title' ? 0.5 : 0);
+      Z.gl.draw(M.lights, Z.gl.matrix(x, y, 4, 0, sway, scale), [...Z.rgb('#6ff3ff'), 1]);
       for (const [m, dx] of [[M.player, 0], [M.pod, -1.15], [M.pod, 1.15]]) {
         if (m === M.pod && !save.upgrades.missile) continue;
         Z.gl.draw(m, Z.gl.matrix(x + dx * scale * Math.cos(sway), y - (dx ? 0.4 * scale : 0), 4 - dx * scale * Math.sin(sway), 0, sway, scale));

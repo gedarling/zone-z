@@ -123,6 +123,7 @@ Z.game = (() => {
     const p = S.player;
     if (S.phase === 'dead' || S.phase === 'won' || S.time < 1) return;
     p.low = !p.low;
+    pulse(p.x, p.y, 3.4, p.low ? GOLD : CYAN, 0.4);
     sfx(p.low ? 'dive' : 'climb');
   }
 
@@ -146,7 +147,7 @@ Z.game = (() => {
     }
 
     const top = (15 + 4 * (WIDE - 1)) * (1 + 0.12 * S.up('engine'));
-    p.depth += (p.low - p.depth) * Math.min(1, dt * 9);
+    p.depth += (p.low - p.depth) * Math.min(1, dt * 7);
     let wx = 0, wy = 0;
     if (input.drag) { // keep pace with the finger, a little faster than a key press
       wx = (input.drag.x - p.x) * 16;
@@ -804,18 +805,24 @@ Z.game = (() => {
   const flatInk = [...INK, 1];
 
   // A model with a crisp dark edge, so it reads against any terrain.
-  function solid(mesh, x, y, z, yaw, roll, scale, flash = 0, tint = WHITE) {
+  function solid(mesh, x, y, z, yaw, roll, scale, flash = 0, pitch = 0) {
     const o = 0.11;
-    for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) Z.gl.draw(mesh, Z.gl.matrix(x + dx, y + dy, z - 0.35, yaw, roll, scale, 0, 0.2), flatInk);
-    Z.gl.draw(mesh, Z.gl.matrix(x, y, z, yaw, roll, scale), [tint[0], tint[1], tint[2], flash]);
+    for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) Z.gl.draw(mesh, Z.gl.matrix(x + dx, y + dy, z - 0.35, yaw, roll, scale, pitch, 0.2), flatInk);
+    Z.gl.draw(mesh, Z.gl.matrix(x, y, z, yaw, roll, scale, pitch), [1, 1, 1, flash]);
   }
 
   // Shadows fall on the canyon floor, down and to the right.
+  // `lift` is height: the shadow of something low is close by and dark.
   function shadow(mesh, x, y, yaw, roll, scale, lift = 1) {
     const z = -7, k = (CAM - z) / CAM;
     const wx = view.camX + (x - view.camX) * k + 2.4 * lift, wy = view.camY + (y - view.camY) * k - 2.6 * lift;
-    Z.gl.draw(mesh, Z.gl.matrix(wx, wy, z, yaw, roll, scale * 1.1, 0, 0.01), SHADOW, 0.38);
+    Z.gl.draw(mesh, Z.gl.matrix(wx, wy, z, yaw, roll, scale * 1.1, 0, 0.01), SHADOW, 0.38 + 0.3 * (1 - lift));
   }
+
+  // The player's height is shown on the plane itself: low flight is smaller, with
+  // amber lights instead of cyan. Sizes match the drop so effects stay attached.
+  const bodyScale = p => 1 - 0.1 * p.depth;
+  const lightColor = p => CYAN.map((c, i) => c + (GOLD[i] - c) * p.depth);
 
   const partScale = e => (e.type === 'gate' ? 1 : e.scale);
 
@@ -831,7 +838,7 @@ Z.game = (() => {
     const alive = S.phase !== 'dead';
     // Shadows and ground targets share depth with the terrain, so cliffs hide them.
     for (const e of S.enemies) if (!e.info.ground && e.type !== 'gate') shadow(M[e.type], e.x, e.y, e.yaw, e.roll, e.scale);
-    if (alive) shadow(M.player, p.x, p.y, 0, p.roll, 1, 1 - 0.75 * p.depth);
+    if (alive) shadow(M.player, p.x, p.y, 0, p.roll, bodyScale(p), 1 - 0.72 * p.depth);
     Z.gl.fog([0, 0, 0], 0);
     for (const e of S.enemies) {
       if (!e.info.ground) continue;
@@ -850,7 +857,9 @@ Z.game = (() => {
     if (alive) {
       // Low flight is really drawn lower down, so the plane shrinks and passes under aircraft.
       const z = LOW * p.depth, k = (CAM - z) / CAM, px = camX + (p.x - camX) * k, py = camY + (p.y - camY) * k;
-      solid(M.player, px, py, z, 0, p.roll, 1, blink ? 0.55 : p.flash * 0.6);
+      const size = bodyScale(p), pitch = (p.depth - p.low) * 0.75; // nose tips down to dive, up to climb
+      solid(M.player, px, py, z, 0, p.roll, size, blink ? 0.55 : p.flash * 0.6, pitch);
+      Z.gl.draw(M.lights, Z.gl.matrix(px, py, z + 0.02, 0, p.roll, size, pitch), [...lightColor(p), 1]);
       if (S.up('missile')) for (const s of [-1, 1]) Z.gl.draw(M.pod, Z.gl.matrix(px + s * 1.15 * Math.cos(p.roll), py - 0.4, z + 0.3 - s * Math.sin(p.roll), 0, p.roll, 0.9));
       if (p.drones > 0 && (p.drones > 4 || Math.sin(S.time * 20) > 0)) for (const s of [-1, 1]) solid(M.drone, px + s * 2.3, py - 0.4 + Math.sin(S.time * 4 + s) * 0.15, z, 0, p.roll, 1);
     }
@@ -925,12 +934,12 @@ Z.game = (() => {
     }
     if (alive) {
       // Exhaust
-      const len = 1.1 + Math.random() * 0.5 + clamp(p.vy * 0.05, -0.4, 0.8), tail = p.y - 1.85 + 0.2 * p.depth;
-      for (const s of [-0.22, 0.22]) {
+      const len = 1.1 + Math.random() * 0.5 + clamp(p.vy * 0.05, -0.4, 0.8), f = bodyScale(p) * CAM / (CAM - LOW * p.depth), tail = p.y - 2.1 * f;
+      for (const s of [-0.25 * f, 0.25 * f]) {
         tri(GLOW, p.x + s - 0.18, tail, p.x + s + 0.18, tail, p.x + s, tail - len, FIRE, 0.9, 0);
         tri(GLOW, p.x + s - 0.1, tail, p.x + s + 0.1, tail, p.x + s, tail - len * 0.55, WHITE, 0.9, 0);
       }
-      if (p.shield > 0) ring(GLOW, p.x, p.y, 2.0, 2.12 + p.flash * 0.35, 12, t * 0.5, CYAN, 0.12 + 0.2 * p.shield / p.maxShield + p.flash * 0.5);
+      if (p.shield > 0) ring(GLOW, p.x, p.y, 2.45 * f, 2.58 * f + p.flash * 0.35, 12, t * 0.5, lightColor(p), 0.12 + 0.2 * p.shield / p.maxShield + p.flash * 0.5);
     }
 
     // Bosses that can't be hurt yet wear a visible barrier.
