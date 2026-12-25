@@ -61,26 +61,115 @@ Z.makeTerrain = level => {
   const riverDepth = (x, Y) => 3.2 + noise(Y / 15, 3, 61) * 2.6 - Math.abs(x - river(Y));
   const road = Y => Math.sin(Y / 60 + seed * 2.2) * 17 + Math.sin(Y / 26 + seed) * 4;
 
-  // One row of grid values for both upper layers.
-  const rows = new Map();
-  function row(j) {
-    let r = rows.get(j);
-    if (r) return r;
-    const Y = j * CELL, rug = ruggedness(Y);
-    r = { peak: new Float32Array(HALF * 2 + 1), shelf: new Float32Array(HALF * 2 + 1) };
+  // Peak values straight from the noise, before dead ends are closed.
+  const LAST = Math.ceil((level.length + 30) / CELL); // beyond this row lies the boss's open arena
+  const lanes = new Map(); // row -> extra ways through, as [x, half-width]
+  const natural = new Map(); // the slow part, kept because rows are read many times
+  function naturalPeaks(j) {
+    let out = natural.get(j);
+    if (out) return out;
+    const Y = j * CELL, rug = ruggedness(Y), arena = clamp((Y - level.length) / 25, 0, 1);
+    out = new Float32Array(HALF * 2 + 1);
     for (let i = -HALF; i <= HALF; i++) {
       const x = i * CELL;
       const outside = clamp((Math.abs(x) - FW - 1) / 9, 0, 1); // the flanks are more mountainous
       let v = (layered(x, Y, 15, 10) - (0.84 - 0.38 * rug - 0.25 * outside)) * 26;
       for (let k = 0; k < routeCount; k++) v = Math.min(v, Math.abs(x - route(k, Y)) - clearance(k, Y));
+      if (Math.abs(x) < FW + 3) v = Math.min(v, 30 - arena * 32);
+      out[i + HALF] = v;
+    }
+    natural.set(j, out);
+    return out;
+  }
+  function rawPeaks(j) {
+    const cuts = lanes.get(j);
+    if (!cuts) return naturalPeaks(j);
+    const out = naturalPeaks(j).slice();
+    for (const [x, half] of cuts) for (let i = -HALF; i <= HALF; i++) out[i + HALF] = Math.min(out[i + HALF], Math.abs(i * CELL - x) - half);
+    return out;
+  }
+  // Gaps between mountains can look like a way through and then close up, or lead
+  // out of the field. Working back from the end of the zone finds every place you
+  // can't fly on from. Long dead ends are cut through to rejoin the main route;
+  // the short notches left over are filled with rock.
+  const REACH = Math.floor((FW - 0.9) / CELL); // outermost grid column you can fly along
+  const slip = j => (j & 1 ? 2 : 1); // how far sideways the plane can get, in columns per row
+  function survey() {
+    const clear = [], leads = [];
+    const isClear = (j, i) => clear[j].has(i);
+    const steps = (j, i) => { // columns in row j + 1 that can be reached from column i
+      const to = [];
+      for (const s of [-1, 1]) for (let d = s < 0 ? 0 : 1; d <= slip(j) && isClear(j, i + s * d); d++) if (isClear(j + 1, i + s * d)) to.push(i + s * d);
+      return to;
+    };
+    for (let j = 0; j <= LAST; j++) {
+      const v = rawPeaks(j), open = i => v[i + HALF] <= 0;
+      clear[j] = new Set();
+      for (let i = -REACH; i <= REACH; i++) if (open(i) && open(i - 1) && open(i + 1)) clear[j].add(i);
+    }
+    leads[LAST] = clear[LAST];
+    for (let j = LAST - 1; j >= 0; j--) {
+      leads[j] = new Set();
+      for (const i of clear[j]) if (steps(j, i).some(k => leads[j + 1].has(k))) leads[j].add(i);
+    }
+    // Follow each dead end up to its tip, keeping count of how long it is.
+    const tips = [];
+    let length = new Map();
+    for (let j = 0; j < LAST; j++) {
+      const next = new Map();
+      for (const i of clear[j]) {
+        if (leads[j].has(i)) continue;
+        const n = (length.get(i) || 0) + 1, to = steps(j, i);
+        if (!to.length && n >= 3) tips.push({ i, j });
+        for (const k of to) if (!leads[j + 1].has(k)) next.set(k, Math.max(next.get(k) || 0, n));
+      }
+      length = next;
+    }
+    return { leads, tips };
+  }
+  const { leads } = (() => {
+    let found = survey();
+    for (let pass = 0; pass < 10 && found.tips.length; pass++) {
+      let busyUntil = -1;
+      for (const { i, j } of found.tips) {
+        if (j < busyUntil) continue; // one cut per stretch, then look again
+        let x = i * CELL;
+        for (let k = j - 1; k <= LAST; k++) {
+          if (!lanes.has(k)) lanes.set(k, []);
+          lanes.get(k).push([x, 4 + noise(k / 5, i, 62) * 1.6]);
+          if (k > j + 1 && Math.abs(x - nearestRoute(x, k * CELL)) < 3) { busyUntil = k; break; }
+          x += clamp(nearestRoute(x, k * CELL) - x, -1.7, 1.7) + (noise(k / 3, i, 63) - 0.5) * 0.8;
+        }
+      }
+      found = survey();
+    }
+    return found;
+  })();
+  const isFilled = (j, i, v) => j >= 0 && j < LAST && Math.abs(i) <= REACH && v[i + HALF] <= 0 && ![-1, 0, 1].some(d => leads[j].has(i + d));
+  // One row of grid values for both upper layers.
+  const rows = new Map();
+  function row(j) {
+    let r = rows.get(j);
+    if (r) return r;
+    const Y = j * CELL, near = [j - 1, j, j + 1].map(rawPeaks);
+    // Rock here, whether from the noise or filled in? The filled edge carries on past the field.
+    const rock = (n, i) => near[n][i + HALF] > 0 || isFilled(j + n - 1, i, near[n]) || (Math.abs(i) > REACH && Math.abs(i) <= REACH + 3 && isFilled(j + n - 1, Math.sign(i) * REACH, near[n]));
+    r = { peak: near[1].slice(), shelf: new Float32Array(HALF * 2 + 1) };
+    for (let i = -HALF; i <= HALF; i++) {
+      const x = i * CELL;
+      let v = r.peak[i + HALF];
+      if (v <= 0 && Math.abs(i) < HALF && rock(1, i)) { // low at its edges, higher inside
+        let around = 0;
+        for (let n = 0; n < 3; n++) for (let d = -1; d <= 1; d++) if (rock(n, i + d)) around++;
+        v = 0.3 + (around / 9) ** 2 * 2.4 + noise(x / 5, Y / 5, 48);
+      }
       // Avoid exact zeros, which would make zero-length edges.
       r.peak[i + HALF] = v || -0.01;
       r.shelf[i + HALF] = Math.max(v + 3.6 + noise(x / 7, Y / 7, 14) * 4, (layered(x, Y, 19, 20) - 0.56) * 26) || -0.01;
     }
     rows.set(j, r);
     return r;
-  }
-  // Value at any point. Each grid square is two flat triangles, split the same
+  }  // Value at any point. Each grid square is two flat triangles, split the same
   // way the mesh splits them.
   const flipped = (i, j) => ((i + j) & 1) === 0;
   function value(kind, x, Y) {
