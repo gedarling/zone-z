@@ -14,6 +14,7 @@ Open `index.html` in a browser, or host the folder anywhere that serves static f
 | Fire | Automatic, or hold Space with auto-fire off | Automatic |
 | Fly high or low | E or C | Arrow button |
 | Bomb | B or X | Star button |
+| Laser, once bought | F or Z | Beam button |
 | Fine control | Hold Shift | |
 | Pause | P or Esc | Pause button |
 

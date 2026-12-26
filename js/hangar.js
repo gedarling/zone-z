@@ -183,6 +183,14 @@ Z.hangar = (() => {
       const x = 0.55 - k * 0.27;
       p.poly([[x + 0.13, -0.03], [x + 0.06, 0.03], [x - 0.08, 0.03], [x - 0.13, 0.06], [x - 0.13, -0.12], [x - 0.08, -0.09], [x + 0.06, -0.09]], k < 2 ? '#ffb02e' : '#ffd23f', 0.2);
     }
+    if (on('laser')) { // a long emitter slung under the nose, with a coil for each level
+      p.poly([[1.05, 0.06], [0.98, -0.16], [0.74, -0.16], [0.8, 0.06]], DARK, 0.25);
+      p.rect(0.98, -0.13, 1.95, -0.02, '#c3cedb', 0.25);
+      p.rect(0.98, -0.13, 1.95, -0.09, '#8595aa', 0.26);
+      for (let k = 0; k < on('laser'); k++) p.rect(1.12 + k * 0.2, -0.17, 1.2 + k * 0.2, 0.02, CYAN, 0.27);
+      p.poly([[1.95, -0.17], [2.08, -0.2], [2.08, 0.05], [1.95, 0.02]], DARK, 0.27);
+      p.rect(2.08, -0.13, 2.12, -0.02, CYAN, 0.27);
+    }
     if (on('rapid')) { // an ammunition box with a belt running up to the gun
       p.crate(1.95, 0.95, 0.5, 0.32, '#5d6b86', -LIFT);
       for (let k = 0; k < 2 + on('rapid') * 2; k++) p.rect(1.76 + k * 0.05, -0.16 + k * 0.05, 1.84 + k * 0.05, -0.12 + k * 0.05, GOLD, 0.96);
@@ -243,7 +251,7 @@ Z.hangar = (() => {
     cannon: [2.05, 0.2, 0.62, 0.2], rounds: [2.05, -0.38, 0.45, 0.36], drones: [1.75, 1.22, 1.0, 0.36], bomb: [0.28, -0.03, 0.55, 0.2],
     armor: [-0.2, 0.53, 0.95, 0.2], shield: [-0.48, 0.76, 0.36, 0.16], engine: [-2.1, 0.36, 0.34, 0.26], magnet: [-1.4, 0.05, 0.36, 0.2],
   };
-  const spotOf = (id, kit) => id === 'drones' && kit.wing > 2 ? [0.95, 1.36, 1.95, 0.42] : id === 'hull' ? (kit.repair ? [-1.7, -0.3, 0.55, 0.42] : [2.2, 0.34, 0.6, 0.24]) : id === 'systems' ? (kit.beacon ? [0.02, 0.98, 0.24, 0.32] : [-2.52, -0.36, 0.55, 0.36]) : SPOTS[id];
+  const spotOf = (id, kit) => id === 'bomb' && kit.laser ? [1.43, -0.07, 0.75, 0.2] : id === 'drones' && kit.wing > 2 ? [0.95, 1.36, 1.95, 0.42] : id === 'hull' ? (kit.repair ? [-1.7, -0.3, 0.55, 0.42] : [2.2, 0.34, 0.6, 0.24]) : id === 'systems' ? (kit.beacon ? [0.02, 0.98, 0.24, 0.32] : [-2.52, -0.36, 0.55, 0.36]) : SPOTS[id];
   const PARKED = [[1.35, 1.2], [2.2, 1.15], [0.45, 1.42], [-0.45, 1.42]]; // drones hover above the nose
 
   let parts = null, jet = null, wearing = '', changed = -9;

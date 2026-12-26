@@ -233,14 +233,21 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .tally { position: absolute; top: calc(12px + var(--t)); right: calc(66px + var(--r)); text-align: right; max-width: 38vw; line-height: 1.2; }
 #credits { font-size: 24px; font-weight: 700; color: var(--gold); }
 #target { font-size: 14px; }
-#pause, #bomb, #dive { position: absolute; pointer-events: auto; display: grid; place-items: center; }
+#pause, #bomb, #dive, #laser { position: absolute; pointer-events: auto; display: grid; place-items: center; }
 #pause { top: calc(6px + var(--t)); right: calc(6px + var(--r)); width: 48px; height: 48px; }
-#pause svg, #bomb svg, #dive svg { width: 26px; height: 26px; fill: var(--text); stroke: var(--ink); stroke-width: 3; paint-order: stroke; }
+#pause svg, #bomb svg, #dive svg, #laser svg { width: 26px; height: 26px; fill: var(--text); stroke: var(--ink); stroke-width: 3; paint-order: stroke; }
 #bomb { right: calc(16px + var(--r)); bottom: calc(18px + var(--b)); width: 72px; height: 72px; background: rgba(14, 17, 24, .72); border: 2px solid var(--gold); border-radius: 50%; }
 #dive { left: calc(16px + var(--l)); bottom: calc(18px + var(--b)); width: 72px; height: 72px; background: rgba(14, 17, 24, .72); border: 2px solid var(--cyan); border-radius: 50%; }
 #dive svg { width: 32px; height: 32px; fill: var(--cyan); }
 #dive.low { border-color: var(--gold); }
 #dive.low svg { fill: var(--gold); transform: rotate(180deg); }
+/* A ring round the edge fills as the laser recharges. */
+#laser { right: calc(16px + var(--r)); bottom: calc(104px + var(--b)); width: 72px; height: 72px; border-radius: 50%; background: conic-gradient(var(--cyan) calc(var(--ready, 1) * 360deg), var(--line) 0); }
+#laser::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: #0e1118; }
+#laser > * { position: relative; grid-area: 1 / 1; }
+#laser svg { width: 34px; height: 34px; fill: var(--cyan); }
+#laser.empty svg { opacity: .25; }
+#laser-wait { font-size: 22px; font-weight: 700; }
 #bomb svg { fill: var(--gold); margin-top: 6px; }
 #bomb span { margin-top: -14px; font-weight: 700; }
 #bomb.empty { border-color: var(--line); opacity: .55; }

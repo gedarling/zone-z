@@ -43,6 +43,7 @@
       if (e.repeat) return;
       held.add(e.code);
       if (e.code === 'KeyB' || e.code === 'KeyX') Z.game.bomb();
+      if (e.code === 'KeyF' || e.code === 'KeyZ') Z.game.laser();
       if (e.code === 'KeyE' || e.code === 'KeyC') Z.game.dive();
       if (e.code === 'Escape' || e.code === 'KeyP') pause();
     } else if (mode === 'paused' && !e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) resume();
@@ -89,6 +90,7 @@
         Z.ui.settle(result);
       },
     });
+    if (Z.save.loadout().laser) Z.ui.toast(touch.matches ? 'Tap the beam button to fire the laser' : 'Press F to fire the laser', 4000);
     Z.sound.music(Z.LEVELS[Z.ui.zone].root);
     go('fly');
   }
@@ -131,6 +133,7 @@
   $('dive').addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'fly') Z.game.dive(); });
   // Fires on touch-down rather than on release: a bomb is a panic button.
   $('bomb').addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'fly') Z.game.bomb(); });
+  $('laser').addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'fly') Z.game.laser(); });
   for (const b of document.querySelectorAll('[data-toggle]')) {
     b.onclick = () => {
       const k = b.dataset.toggle;

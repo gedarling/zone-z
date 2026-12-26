@@ -33,7 +33,7 @@ Z.game = (() => {
       player: {
         x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0,
         armor, maxArmor: armor, shield, maxShield: shield, shieldDelay: 0,
-        safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0,
+        safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0, laser: 0, lasing: 0,
         wingmen: formation(upgrades).map(newDrone),
       },
       enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [],
@@ -157,6 +157,43 @@ Z.game = (() => {
     pulse(p.x, p.y, 22, AMBER, 0.9);
     sfx('bomb');
     for (const e of [...S.enemies]) if (e.y < view.top + 1) damage(e, e.info.boss ? 220 : 130, true);
+  }
+
+  // The big laser: a moment to charge, then a beam straight ahead that moves with the plane.
+  function laser() {
+    const p = S.player;
+    if (!S.up('laser') || p.laser > 0 || S.phase === 'dead' || S.phase === 'won' || S.time < 1) return;
+    p.laser = Z.LASER.recharge[S.up('laser')];
+    p.lasing = Z.LASER.charge + Z.LASER.burn;
+    sfx('charge');
+  }
+  const burning = p => p.lasing > 0 && p.lasing <= Z.LASER.burn;
+  function updateLaser(dt) {
+    const p = S.player, { burn, dps, width } = Z.LASER;
+    if (p.laser > 0 && (p.laser = Math.max(0, p.laser - dt)) === 0) { sfx('ready'); pulse(p.x, p.y, 3, lightColor(p), 0.4); }
+    if (p.lasing <= 0) return;
+    if (S.phase === 'won') { p.lasing = 0; return; }
+    const before = p.lasing;
+    p.lasing -= dt;
+    if (!burning(p)) return;
+    if (before > burn) sfx('laser');
+    S.shake = Math.max(S.shake, 0.45);
+    // It reaches to the first block in the way, or the top of the screen.
+    const from = p.y + 1.8, half = width / 2;
+    let end = from;
+    while (end < view.top + 1 && !S.terrain.hit(p.x, end + S.dist)) end += 0.4;
+    p.reach = end;
+    if (end < view.top) spark(p.x, end, 1, WHITE, 12, 0.35, 0.3);
+    for (const b of S.shots) if (Math.abs(b.x - p.x) < half + b.r && b.y > from && b.y < end) { b.gone = true; spark(b.x, b.y, 1, HOT, 5, 0.25, 0.3); }
+    for (const e of [...S.enemies]) {
+      if (e.gone || e.locked || (e.type !== 'missile' && !sameLevel(e, p.low))) continue;
+      const parts = (e.circles || e.info.circles || [[0, 0, e.r]]).map(([dx, dy, r]) => [e.x - dx, e.y - dy, r]);
+      const struck = parts.find(([x, y, r]) => Math.abs(x - p.x) < half + r && y + r > from && y - r < end);
+      if (!struck) continue;
+      if (Math.random() < dt * 40) spark(clamp(struck[0], p.x - half, p.x + half), struck[1] - struck[2] * 0.6, 1, WHITE, 9, 0.35, 0.3);
+      damage(e, dps * dt);
+      if (S.phase === 'won') return;
+    }
   }
 
   // Ram plating softens hitting things.
@@ -737,7 +774,7 @@ Z.game = (() => {
     S.shake = Math.max(0, S.shake - dt * 2.2);
     const p = S.player;
     view.camX += ((S.phase === 'dead' ? 0 : p.x * 0.11) - view.camX) * Math.min(1, dt * 6);
-    if (S.phase !== 'dead') { updatePlayer(dt, input); updateDrones(dt); }
+    if (S.phase !== 'dead') { updatePlayer(dt, input); updateDrones(dt); updateLaser(dt); }
 
     // Arrivals
     if (S.phase === 'fly') {
@@ -1033,6 +1070,23 @@ Z.game = (() => {
       bar(NORMAL, m.x, m.y, 1.05, 0.46, m.a, INK);
       bar(NORMAL, m.x, m.y, 0.85, 0.28, m.a, GOLD);
     }
+    if (alive && p.lasing > 0) {
+      const { charge, burn, width } = Z.LASER, c = lightColor(p), nose = p.y + 1.7;
+      if (!burning(p)) {
+        const k = 1 - (p.lasing - burn) / charge;
+        ngon(GLOW, p.x, nose, 0.3 + k * 1.1, 10, t * 9, c, 0.7);
+        ngon(NORMAL, p.x, nose, 0.15 + k * 0.45, 8, -t * 9, WHITE);
+        ring(GLOW, p.x, nose, 3.2 * (1 - k), 3.2 * (1 - k) + 0.25, 12, 0, c, 0.8);
+      } else {
+        const w = width * Math.min(1, p.lasing * 7, (burn - p.lasing) * 12 + 0.3) * (calm ? 1 : 0.94 + 0.06 * Math.sin(t * 60)), len = Math.max(0.1, p.reach - nose), y = nose + len / 2, up = Math.PI / 2;
+        bar(GLOW, p.x, y, len, w * 1.9, up, c, 0.2);
+        bar(NORMAL, p.x, y, len, w + 0.3, up, INK, 0.45);
+        bar(NORMAL, p.x, y, len, w, up, c);
+        bar(NORMAL, p.x, y, len, w * 0.55, up, WHITE);
+        ngon(NORMAL, p.x, nose + 0.35, w * 0.5, 10, t * 6, WHITE);
+        if (p.reach < view.top) { ngon(GLOW, p.x, p.reach, w * 1.1, 10, t * 8, c, 0.6); ngon(NORMAL, p.x, p.reach, w * 0.6, 8, -t * 8, WHITE); }
+      }
+    }
     if (alive) {
       // Exhaust
       const len = 1.1 + Math.random() * 0.5 + clamp(p.vy * 0.05, -0.4, 0.8), f = bodyScale(p) * CAM / (CAM - LOW * p.depth), tail = p.y - 2.1 * f;
@@ -1096,5 +1150,5 @@ Z.game = (() => {
     }
   }
 
-  return { start, dispose, update, render, bomb, dive, finish, formation, wander, get state() { return S; } };
+  return { start, dispose, update, render, bomb, laser, dive, finish, formation, wander, get state() { return S; } };
 })();

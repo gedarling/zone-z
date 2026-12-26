@@ -25,7 +25,13 @@ Z.TREES = [
           { id: 'missile', name: 'Missile drones', notes: ['Two drones that launch seekers', 'Two drones that reload faster', 'Two seekers from each drone'] },
         ],
       },
-      { id: 'bomb', name: 'Bomb bay', costs: [1000, 2400], notes: ['Start with 3 bombs', 'Start with 4 bombs'] },
+      {
+        id: 'bomb', costs: [1000, 2400, 4200],
+        options: [
+          { id: 'bomb', name: 'Bomb bay', notes: ['Start with 3 bombs', 'Start with 4 bombs', 'Start with 5 bombs'] },
+          { id: 'laser', name: 'Big laser', notes: ['Burns everything ahead, every 20 seconds', 'Recharges in 15 seconds', 'Recharges in 10 seconds'] },
+        ],
+      },
     ],
   },
   {
@@ -75,6 +81,9 @@ Z.CANNON = [
 // Gun drones, one entry per pair of drones: [angle, damage].
 Z.WING = [null, [[0.22, 3]], [[0.22, 5]], [[0.2, 5], [0.42, 5]]];
 Z.MISSILE = [null, { n: 2, every: 1.6, dmg: 18 }, { n: 2, every: 1.05, dmg: 22 }, { n: 4, every: 1.15, dmg: 24 }];
+
+// Big laser. recharge: seconds from one shot to the next, by level. dps: damage per second.
+Z.LASER = { recharge: [0, 20, 15, 10], charge: 0.3, burn: 1.2, width: 2.2, dps: 260 };
 
 // ---- Enemies ---------------------------------------------------------------
 // r: hit radius. value: credits. drop: chance weight towards the next power-up.

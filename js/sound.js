@@ -64,6 +64,8 @@ Z.sound = (() => {
     missile: () => noise(0.25, 0.08, 900, 3200),
     charge: () => tone(180, 900, 0.8, 0.05, 'sawtooth'),
     beam: () => { tone(140, 110, 0.7, 0.1, 'sawtooth'); noise(0.6, 0.08, 3000, 1500); },
+    laser: () => { tone(95, 60, 1.25, 0.3, 'sawtooth'); tone(1400, 500, 1.1, 0.05, 'sawtooth'); noise(1.2, 0.25, 5000, 1200); },
+    ready: () => notes([79, 91], 0.07, 0.12, 0.05, 'triangle'),
     bomb: () => { noise(1.3, 0.6, 3000, 60); tone(70, 25, 1.1, 0.5, 'triangle'); },
     warning: () => { for (let i = 0; i < 3; i++) tone(440, 330, 0.3, 0.09, 'sawtooth', ctx.currentTime + i * 0.42); },
     buy: () => notes([72, 79, 84], 0.05, 0.12, 0.08, 'triangle'),

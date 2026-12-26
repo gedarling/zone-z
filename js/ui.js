@@ -259,6 +259,16 @@ Z.ui = (() => {
       $('bomb').classList.toggle('empty', !v);
       $('bomb').setAttribute('aria-label', `Drop bomb, ${v} left`);
     });
+    const recharge = Z.LASER.recharge[S.up('laser')];
+    set('hasLaser', recharge > 0, v => { $('laser').hidden = !v; });
+    if (recharge) {
+      set('laserFill', Math.round((1 - p.laser / recharge) * 60) / 60, v => { $('laser').style.setProperty('--ready', v); });
+      set('laserWait', Math.ceil(p.laser), v => {
+        $('laser-wait').textContent = v || '';
+        $('laser').classList.toggle('empty', v > 0);
+      });
+      set('laserReady', p.laser <= 0, v => { $('laser').setAttribute('aria-label', v ? 'Fire laser' : 'Laser recharging'); });
+    }
     set('low', p.low, v => {
       $('dive').classList.toggle('low', v);
       $('dive').setAttribute('aria-label', v ? 'Flying low, hitting ground targets. Climb' : 'Flying high, hitting aircraft. Dive');
