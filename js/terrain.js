@@ -25,6 +25,8 @@ Z.THEMES = {
   floes: { grain: [9, 10], sea: true },
   // Thick trees and old ruins along a river, with stone causeways over it.
   jungle: { grain: [12, 17], road: 23, river: true, benches: true, trees: true },
+  // Towers on a street grid, with lit windows that can go dark.
+  city: { city: true },
   // Bunkers, canals and a runway, the same on both sides.
   fortress: { mirror: true },
 };
@@ -92,6 +94,11 @@ Z.makeTerrain = level => {
   const across = i => theme.mirror && i < 0 ? -1 - i : i; // the matching column on the right-hand side
   const bandTouches = (i, x, half) => Math.abs(x - mid(i)) < half + CELL / 2;
 
+  const wrap = (j, n) => ((j % n) + n) % n;
+  // The city is a grid of lots, three cells by five, with a street on every side.
+  const lane = i => !!theme.city && wrap(i, 4) === 3, street = j => !!theme.city && wrap(j, 6) === 5;
+  const road = (i, j) => theme.city ? lane(i) || street(j) : !!theme.road && wrap(j, theme.road) === 5;
+
   const natural = memo((i, j) => {
     const x = mid(i), Y = mid(j);
     if (Y > level.length + 6 && Math.abs(x) < FW + 5) return false; // the boss's open arena
@@ -100,6 +107,10 @@ Z.makeTerrain = level => {
       const a = across(i), thick = density(Y) + 0.25 * outside;
       if (thick < 0.9 && (a % 4 === 3 || ((j % 6) + 6) % 6 === 5)) return false;
       if (rnd(a >> 2, Math.floor(j / 6), 10) > thick * 0.85 + (thick >= 0.9 ? 0.15 : 0)) return false;
+    } else if (theme.city) {
+      const thick = density(Y) + 0.25 * outside;
+      if (thick < 0.9 && road(i, j)) return false;
+      if (rnd(i >> 2, Math.floor(j / 6), 10) > thick * 0.8 + (thick >= 0.9 ? 0.2 : 0)) return false;
     } else {
       const [gx, gy] = theme.grain, v = noise(x / gx, Y / gy, 10) * 0.7 + noise(x / gx * 2.2, Y / gy * 2.4, 11) * 0.3;
       if (v < 0.8 - 0.36 * density(Y) - 0.22 * outside) return false;
@@ -213,11 +224,9 @@ Z.makeTerrain = level => {
 
   // ---- Relief on the ground ------------------------------------------------
   const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-  const wrap = (j, n) => ((j % n) + n) % n;
-  const road = j => !!theme.road && wrap(j, theme.road) === 5;
   const runway = (i, j) => !!theme.mirror && across(i) === 0 && density(mid(j)) < 0.7;
   const wet = memo((i, j) => {
-    if (road(j) || runway(i, j)) return false;
+    if (theme.city || road(i, j) || runway(i, j)) return false;
     const x = mid(i), Y = mid(j);
     if (theme.river) return Math.abs(x - river(Y)) < 2.4 + noise(j / 4, 3, 61) * 2.4;
     if (theme.sea) return noise(x / 15, Y / 13, 62) * 0.75 + noise(x / 6, Y / 6, 63) * 0.25 > 0.5;
@@ -226,17 +235,18 @@ Z.makeTerrain = level => {
   });
   const flat = (i, j) => !isBlock(i, j) && !wet(i, j);
   const raised = memo((i, j) => {
-    if (!flat(i, j) || road(j) || runway(i, j)) return false;
+    if (!flat(i, j) || road(i, j) || runway(i, j)) return false;
     if (theme.mirror) {
       const a = across(i);
       return a % 5 !== 0 && wrap(j, 7) > 1 && rnd(Math.floor(a / 5), Math.floor(j / 7), 70) < 0.5;
     }
+    if (theme.city) return wrap(i, 4) > 0 && rnd(i >> 2, Math.floor(j / 6), 70) < 0.4;
     const v = noise(mid(i) / 10, mid(j) / 15, 70);
     return v > 0.6 || (!!theme.benches && v > 0.36 && SIDES.some(([a, b]) => isBlock(i + a, j + b)));
   });
   // Ramps run from open ground up to a terrace. This is the side they rise towards.
   const ramp = memo((i, j) => {
-    if (!flat(i, j) || raised(i, j) || road(j) || runway(i, j) || rnd(across(i), j, 71) > 0.35) return -1;
+    if (!flat(i, j) || raised(i, j) || road(i, j) || runway(i, j) || rnd(across(i), j, 71) > 0.35) return -1;
     return SIDES.findIndex(([a, b]) => raised(i + a, j + b) && flat(i - a, j - b) && !raised(i - a, j - b) && !raised(i + b, j + a) && !raised(i - b, j - a));
   });
   // Height at (x, Y) taken as part of cell (i, j), whose edges can be higher than next door.
@@ -253,7 +263,7 @@ Z.makeTerrain = level => {
 
   // ---- Places for things to stand or fly -----------------------------------
   // Scenery stands on some of the empty cells.
-  const prop = memo((i, j) => !isBlock(i, j) && !road(j) && !runway(i, j) && ramp(i, j) < 0 && (!wet(i, j) || !!theme.sea) && rnd(across(i), j, 22) < (theme.trees ? (noise(mid(i) / 9, mid(j) / 9, 65) > 0.52 ? 0.5 : 0.08) : 0.07));
+  const prop = memo((i, j) => !isBlock(i, j) && !road(i, j) && !runway(i, j) && ramp(i, j) < 0 && (!wet(i, j) || !!theme.sea) && rnd(across(i), j, 22) < (theme.city ? 0.4 : theme.trees ? (noise(mid(i) / 9, mid(j) / 9, 65) > 0.52 ? 0.5 : 0.08) : 0.07));
   const pads = new Set(); // cells kept for one ground target each, with a landing pad drawn under it
   function buildable(x, Y, margin = 1.5) {
     const z = floor(x, Y);
@@ -318,10 +328,11 @@ Z.makeTerrain = level => {
 
   // ---- Meshes --------------------------------------------------------------
   function buildChunk(n) {
-    const out = [], line = Z.rgb(P.line), rim = Z.rgb(P.rim), white = Z.rgb('#f4f6fa');
+    const out = [], lamps = [], line = Z.rgb(P.line), rim = Z.rgb(P.rim), white = Z.rgb('#f4f6fa');
     const [bright, front, dark] = P.wall.map(Z.rgb);
     // Colours are painted flat: every face uses the normal that the light hits squarely.
-    const vertex = (p, r, g, b) => out.push(p[0], p[1], p[2], -0.51, 0.41, 0.756, r, g, b);
+    let sink = out; // lights go in a mesh of their own, so they can be switched off
+    const vertex = (p, r, g, b) => sink.push(p[0], p[1], p[2], -0.51, 0.41, 0.756, r, g, b);
     function face(points, c, shade = 1) {
       const k = shade / 1.12, r = c[0] * k, g = c[1] * k, b = c[2] * k;
       for (let i = 2; i < points.length; i++) { vertex(points[0], r, g, b); vertex(points[i - 1], r, g, b); vertex(points[i], r, g, b); }
@@ -351,6 +362,21 @@ Z.makeTerrain = level => {
         const a = (k + 0.07) / stripes, b = (k + 0.93) / stripes;
         face([at(a), at(b), at(b, true), at(a, true)], paint);
       }
+    }
+    // Lit windows on a wall from pq down to z.
+    const glass = (P.lamps || []).map(Z.rgb);
+    const light = draw => { sink = lamps; draw(); sink = out; };
+    function windows(p, q, foot, rows) {
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / len, ny = (p[0] - q[0]) / len, cols = Math.max(1, Math.round(len / 0.8)), tall = (p[2] - foot) / rows;
+      const at = (t, z) => { const m = mix(p, q, t); return [m[0] + nx * 0.05, m[1] + ny * 0.05, z]; };
+      light(() => {
+        for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+          const luck = rnd(Math.round((p[0] + q[0]) * 8) + k * 31, Math.round((p[1] + q[1]) * 8) + r * 17, 27);
+          if (luck > 0.45) continue;
+          const z = p[2] - tall * r, a = (k + 0.26) / cols, b = (k + 0.74) / cols;
+          face([at(a, z - tall * 0.25), at(b, z - tall * 0.25), at(b, z - tall * 0.78), at(a, z - tall * 0.78)], glass[Math.floor(luck * 60) % glass.length], 0.72 + luck * 0.6);
+        }
+      });
     }
     // Blocks throw long shadows to the lower right.
     function lit(x, Y) {
@@ -383,11 +409,21 @@ Z.makeTerrain = level => {
       let foot = z;
       [[1, 0.8], [0.7, 1.4], [0.36, 1.9]].forEach(([k, h], n) => { slab(ngon(x, Y, z + h * Math.min(1, r / 1.4), r * k, 6), foot, leaf[n], 1); foot = z + h * Math.min(1, r / 1.4); });
     }
+    // Low offices and houses, well below flight.
+    function house(x, Y, z, r, h) {
+      const shape = square(x, Y, z + h, r);
+      slab(shape, z, stone, 1);
+      shape.forEach((p, k) => windows(p, shape[(k + 1) % 4], z, h > 1.2 ? 2 : 1));
+      const luck = rnd(Math.round(x * 8), Math.round(Y * 8), 28); // a skylight
+      if (luck < 0.6) light(() => { for (const v of [-0.3, 0.3]) face(square(x + (luck - 0.3) * r, Y + v * r, z + h + 0.08, r * 0.2), glass[Math.floor(luck * 50) % 3]); });
+    }
     function scenery(i, j) {
       const x = mid(i), Y = mid(j), z = heightIn(i, j, x, Y), kind = rnd(across(i), j, 24);
       if (theme.sea) { // ice peaks, on land and adrift
         pyramid(x - 0.2, Y + 0.2, z, 1.5, 1.9);
         if (kind < 0.6) pyramid(x + 1.25, Y - 1.25, z, 0.65, 0.9);
+      } else if (theme.city) {
+        if (kind < 0.45) { house(x, Y, z, 1.6, 1.3); slab(square(x - 0.4, Y + 0.4, z + 1.8, 0.7), z + 1.3, stone, 1); } else if (kind < 0.8) { house(x - 0.9, Y + 0.8, z, 0.85, 1.5); house(x + 0.95, Y - 0.6, z, 0.8, 0.9); } else { house(x, Y - 0.8, z, 0.9, 0.9); slab(ngon(x + 0.3, Y + 1, z + 1.6, 0.8), z, stone, 1); }
       } else if (theme.trees) {
         if (kind < 0.14) { // a small stepped ruin
           slab(square(x, Y, z + 0.8, 1.7), z, stone);
@@ -419,9 +455,17 @@ Z.makeTerrain = level => {
           const arrow = [at(u + 0.5, 0), at(u + 1.1, 0), at(u + 0.5, 1.4 * s), at(u - 0.1, 1.4 * s)];
           face(arrow, chalk, k);
         }
-      } else if (road(j) && theme.trees) { // worn flagstones
+      } else if (theme.city && road(i, j)) {
+        const down = lane(i), over = street(j), spot = (dx, dy) => light(() => { face(ngon(x + dx, Y + dy, z + 0.02, 1.15, 8), mix(glass[1], earth, 0.72)); face(ngon(x + dx, Y + dy, z + 0.05, 0.7, 8), mix(glass[1], earth, 0.4)); face(ngon(x + dx, Y + dy, z + 0.08, 0.28, 6), glass[2]); });
+        if (down && over) { // a crossing, striped on each side
+          for (const u of [-1.2, -0.4, 0.4, 1.2]) for (const s of [-1, 1]) { patch(x + u - 0.2, Y + s * 1.6 - 0.3, x + u + 0.2, Y + s * 1.6 + 0.3, z, chalk, k * 0.8); patch(x + s * 1.6 - 0.3, Y + u - 0.2, x + s * 1.6 + 0.3, Y + u + 0.2, z, chalk, k * 0.8); }
+        } else {
+          for (const u of [-1, 1]) if (down) patch(x - 0.09, Y + u - 0.55, x + 0.09, Y + u + 0.55, z, chalk, k); else patch(x + u - 0.55, Y - 0.09, x + u + 0.55, Y + 0.09, z, chalk, k);
+          if ((down ? j : i) & 1) for (const s of [-1, 1]) spot(down ? s * 1.65 : 0, down ? 0 : s * 1.65);
+        }
+      } else if (road(i, j) && theme.trees) { // worn flagstones
         for (const u of [-1, 1]) for (const v of [-1, 0, 1]) if (rnd(i * 2 + u, j * 3 + v, 25) < 0.75) patch(x + u - 0.75, Y + v * 1.2 - 0.45, x + u + 0.75, Y + v * 1.2 + 0.45, z, chalk, k * (0.62 + 0.2 * rnd(i * 2 + u, j * 3 + v, 26)));
-      } else if (road(j)) {
+      } else if (road(i, j)) {
         for (const s of [-1, 1]) patch(x - 2, Y + s * 1.7 - 0.08, x + 2, Y + s * 1.7 + 0.08, z, chalk, k * 0.8);
         patch(x - 1, Y - 0.13, x + 1, Y + 0.13, z, hazard, k);
       } else if (runway(i, j)) {
@@ -452,7 +496,7 @@ Z.makeTerrain = level => {
 
       if (!block || trimmed) {
         const water = !block && wet(i, j), high = !block && raised(i, j), slope = block ? -1 : ramp(i, j);
-        const paint = water ? P.water : high ? P.raised : noise(x / 11, Y / 17, 51) > 0.72 && !road(j) && !runway(i, j) ? P.accent : P.ground;
+        const paint = water ? P.water : high ? P.raised : noise(x / 11, Y / 17, 51) > 0.72 && !road(i, j) && !runway(i, j) ? P.accent : P.ground;
         const tone = slope < 0 ? 1 : [0.86, 1.3, 1.15, 0.72][slope]; // by the way a ramp faces, lit from the left
         // Quarter tiles share the shading, so shadow edges are finer than the grid.
         const c = pick(paint, ti, tj), at = p => [p[0], p[1], block ? GROUND : heightIn(i, j, p[0], p[1])], b = box(half, 0).map(at), m = at([x, Y]);
@@ -495,6 +539,7 @@ Z.makeTerrain = level => {
             if (isBlock(Math.floor(ox / CELL), Math.floor(oy / CELL))) return;
           }
           wall(p, q, wet(Math.floor((p[0] + q[0]) / 2 / CELL + (q[1] - p[1]) / TILE * 0.1), Math.floor((p[1] + q[1]) / 2 / CELL - (q[0] - p[0]) / TILE * 0.1)) ? WATER : GROUND);
+          if (theme.city) windows(p, q, GROUND, 5);
           // An even strip just inside the edge.
           const w = 0.24 / Math.hypot(q[0] - p[0], q[1] - p[1]), ix = (p[1] - q[1]) * w, iy = (q[0] - p[0]) * w;
           face([p, q, [q[0] + ix, q[1] + iy], [p[0] + ix, p[1] + iy]].map(v => [v[0], v[1], 0.06]), rim);
@@ -502,22 +547,29 @@ Z.makeTerrain = level => {
         // Pyramids mark the middle of the bigger blocks.
         if (sx > 0 && sy > 0 && rnd(i, j, 23) < 0.22 && [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]].every(([a, b]) => isBlock(i + a, j + b))) {
           const px = (i + 1) * CELL, py = (j + 1) * CELL;
-          if (theme.trees) { slab(square(px, py, 0.6, 1.7), 0.04, stone); slab(square(px, py, 1.1, 1), 0.6, stone); } else pyramid(px, py, 0.04, 1.6, 1.1);
+          if (theme.city) { slab(square(px - 0.5, py, 0.7, 1.1), 0.04, stone); slab(ngon(px + 1.3, py + 0.8, 0.9, 0.6), 0.04, stone, 1); } else if (theme.trees) { slab(square(px, py, 0.6, 1.7), 0.04, stone); slab(square(px, py, 1.1, 1), 0.6, stone); } else pyramid(px, py, 0.04, 1.6, 1.1);
         }
       }
     }
-    return Z.gl.mesh(out);
+    return { ground: Z.gl.mesh(out), lamps: Z.gl.mesh(lamps) };
   }
+  const discard = c => { Z.gl.free(c.ground); Z.gl.free(c.lamps); };
 
   const chunks = new Map();
-  function draw(dist, view) {
+  // `dark` runs from 0 to 1 in a power cut. The lights go out one stretch at a time.
+  const night = [...Z.rgb(P.clear), 0], unlit = [...Z.rgb(P.line), 0];
+  function draw(dist, view, dark = 0) {
     // The ground is further away than flight height, so more of it is in view.
     const rows = Y => Math.floor(Y / TILE / CHUNK), reach = view.halfH * (Z.CAM_HEIGHT - WATER) / Z.CAM_HEIGHT;
     const from = rows(dist + view.camY - reach - 2), to = rows(dist + view.camY + reach - WATER * Z.TILT + 2);
-    for (const [c, m] of chunks) if (c < from || c > to + 1) { Z.gl.free(m); chunks.delete(c); }
+    for (const [c, m] of chunks) if (c < from || c > to + 1) { discard(m); chunks.delete(c); }
     for (let c = from; c <= to; c++) {
       if (!chunks.has(c)) chunks.set(c, buildChunk(c));
-      Z.gl.draw(chunks.get(c), Z.gl.matrix(0, -dist, 0));
+      const { ground, lamps } = chunks.get(c);
+      night[3] = dark * 0.5;
+      Z.gl.draw(ground, Z.gl.matrix(0, -dist, 0), night);
+      unlit[3] = clamp((dark - 0.75 * Z.hash(c, 5)) * 6, 0, 0.94);
+      Z.gl.draw(lamps, Z.gl.matrix(0, -dist, 0), unlit);
     }
     // Build one chunk ahead while it is still out of sight.
     if (!chunks.has(to + 1)) chunks.set(to + 1, buildChunk(to + 1));
@@ -525,6 +577,6 @@ Z.makeTerrain = level => {
 
   return {
     GROUND, hit, solid, floor, buildable, drivable, exposed, site, reserve, airway, nearestRoute, draw,
-    dispose() { for (const m of chunks.values()) Z.gl.free(m); chunks.clear(); },
+    dispose() { for (const m of chunks.values()) discard(m); chunks.clear(); },
   };
 };

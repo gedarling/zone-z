@@ -14,7 +14,7 @@ Z.game = (() => {
   const sfx = name => Z.sound.play(name);
 
   const WHITE = Z.rgb('#ffffff'), INK = Z.rgb(Z.INK), CYAN = Z.rgb('#6ff3ff'), HOT = Z.rgb('#ff2f6d'),
-    AMBER = Z.rgb('#ffb02e'), FIRE = Z.rgb('#ff7a2e'), GREEN = Z.rgb('#3ddc84'), GOLD = Z.rgb('#ffd23f');
+    AMBER = Z.rgb('#ffb02e'), FIRE = Z.rgb('#ff7a2e'), GREEN = Z.rgb('#3ddc84'), GOLD = Z.rgb('#ffd23f'), PALE = Z.rgb('#fff1b8');
 
   let S = null; // everything about the current flight
 
@@ -36,7 +36,7 @@ Z.game = (() => {
         safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0, laser: 0, lasing: 0,
         wingmen: formation(upgrades).map(newDrone),
       },
-      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [],
+      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [], dark: 0,
       credits: 0, luck: 0.3, shake: 0,
       spawned: 0, killed: 0, targets: 0, rockHits: 0,
     };
@@ -520,6 +520,17 @@ Z.game = (() => {
         sfx('missile');
       }
     },
+    // Fires a salvo at the area around you. Each shell fills its marked circle.
+    flakcannon(e, dt) {
+      const a = aim(e);
+      e.yaw2 = a - Math.PI / 2;
+      if (onScreen(e) && e.y > S.player.y - 1 && every(e, 'salvo', 4.2, dt, 0.8)) { salvo(e.x + Math.cos(a) * 1.8, e.y + Math.sin(a) * 1.8, 4); e.flash = 0.6; }
+    },
+    searchlight(e, dt) {
+      const lamp = (e.lamps ||= [{ mx: 0, my: 0, r: 2.1, heat: 0, rest: 0 }])[0], t = e.t * 0.8 + e.seed;
+      sweep(e, lamp, e.x + Math.sin(t) * 6, e.y - 6 + Math.cos(t * 1.3) * 3, dt, 1);
+      e.yaw2 = Math.atan2(lamp.y - e.y, lamp.x - e.x) - Math.PI / 2;
+    },
     // Rolls back and forth over open ground, firing single heavy shots.
     tank(e, dt) {
       drive(e, dt);
@@ -635,6 +646,37 @@ Z.game = (() => {
       if (every(e, 'fan', 1.8, dt * (1 + 0.3 * headsDown()), 1.2)) fan(e.x, e.y - 2.6, aim(e), 5, 0.18, 9.5);
       if (headsDown() > 1 && every(e, 'ring', 2, dt, 1)) burst(e.x, e.y, 14, 6.8, e.fight);
     },
+    // Searchlights call down flak. At half health it cuts the city's power and hunts you.
+    blackout(e, dt) {
+      if (!bossEntry(e, dt, 9)) return;
+      const stage = e.hp > e.maxHp * 0.5 ? 0 : 1, p = S.player;
+      if (stage !== e.stage) {
+        if (e.stage !== undefined) {
+          S.shots.length = S.shells.length = 0;
+          explode(e.x, e.y, 3);
+          S.shake = 1;
+          S.hooks.banner('Power cut', 'Keep out of the light');
+        }
+        e.stage = stage;
+        e.clock = {};
+        e.lamps = stage ? [{ mx: 0, my: -1.6, x: e.x, y: e.y - 8, r: 2.7, heat: 0, rest: 0.8 }] : [-1, 1].map(s => ({ mx: s * 3.2, my: -4.3, r: 2.4, heat: 0, rest: 0.8 }));
+      }
+      e.x = Math.sin(e.fight * 0.45) * 3.5 * WIDE;
+      e.y = 9 + Math.sin(e.fight * 0.8) * 0.4;
+      e.roll = Math.cos(e.fight * 0.45) * 0.07;
+      if (!stage) {
+        e.lamps.forEach((lamp, i) => { const s = i ? 1 : -1; sweep(e, lamp, s * (2 + 8 * Math.sin(e.fight * 0.75)) * WIDE, -7 + Math.cos(e.fight * 0.95 + i * 2) * 5, dt, 4); });
+        if (every(e, 'fan', 2.2, dt, 1)) fan(e.x, e.y - 2, aim(e), 5, 0.2, 9);
+        if (e.fight % 7 > 3.5 && every(e, 'pair', 0.36, dt, 0.2)) for (const s of [-1, 1]) shoot(e.x + s * 6.2, e.y - 1, DOWN + s * Math.sin(e.fight * 2) * 0.45, 9.5);
+        return;
+      }
+      const lamp = e.lamps[0], dx = p.x - lamp.x, dy = p.y - lamp.y, d = Math.hypot(dx, dy) || 1, go = Math.min(d, 6.5 * dt);
+      sweep(e, lamp, lamp.x + dx / d * go, lamp.y + dy / d * go, dt, 4);
+      if (every(e, 'salvo', 5, dt, 2.2)) salvo(e.x, e.y - 2, 3);
+      if (every(e, 'ring', 2, dt, 0.9)) burst(e.x, e.y, 16, 6.8, e.fight);
+      if (every(e, 'fan', 2.4, dt, 1.6)) for (const s of [-1, 1]) fan(e.x + s * 3.2, e.y - 4.6, Math.atan2(p.y - e.y + 4.6, p.x - e.x - s * 3.2), 3, 0.18, 10);
+      if (every(e, 'missile', 5.5, dt, 3)) { for (const s of [-1, 1]) spawn('missile', e.x + s * 6.2, e.y - 1, { a: DOWN + s * 0.4 }); sfx('missile'); }
+    },
     zenith(e, dt) {
       if (!bossEntry(e, dt, 9)) return;
       const phase = e.hp > e.maxHp * 0.66 ? 0 : e.hp > e.maxHp * 0.33 ? 1 : 2;
@@ -673,6 +715,30 @@ Z.game = (() => {
       }
     },
   };
+
+  // Flak shells: the first is aimed where you are heading, the rest around it.
+  function salvo(x0, y0, n) {
+    const p = S.player, turn = Math.random() * TAU;
+    for (let i = 0; i < n; i++) {
+      const a = turn + i / Math.max(1, n - 1) * TAU, far = i ? rand(4.2, 6) : 0;
+      S.shells.push({ x0, y0, x: clamp(p.x + p.vx * 0.35 + Math.cos(a) * far, -FW, FW), y: clamp(p.y + p.vy * 0.35 + Math.sin(a) * far, -FH, FH), t: 0, life: 1.35 + i * 0.18, blast: 2.5 });
+    }
+    sfx('missile');
+  }
+  // Move a searchlight's pool of light. Staying in it for half a second calls down flak.
+  function sweep(e, lamp, x, y, dt, shells) {
+    const p = S.player;
+    lamp.x = x;
+    lamp.y = y;
+    lamp.rest = Math.max(0, lamp.rest - dt);
+    lamp.on = !e.info.ground || onScreen(e);
+    const caught = lamp.on && !lamp.rest && S.phase !== 'dead' && Math.hypot(p.x - x, p.y - y) < lamp.r;
+    lamp.heat = clamp(lamp.heat + (caught ? dt * 2 : -dt), 0, 1);
+    if (lamp.heat < 1) return;
+    lamp.heat = 0;
+    lamp.rest = 2.6;
+    salvo(e.x + lamp.mx, e.y + lamp.my, shells);
+  }
 
   // Where Hydra's pieces sit while they are joined, as [model, x, y].
   const HYDRA = [['hydraClamp', -2.1, 0.3], ['hydraClamp', 2.1, 0.3], ['hydraMissile', -4.2, 0.4], ['hydraFan', 4.2, 0.4], ['hydraLaser', 0, -0.8]];
@@ -962,6 +1028,12 @@ Z.game = (() => {
       s.t += dt;
       if (s.t < s.life) continue;
       s.gone = true;
+      if (s.blast) { // everything in the circle, and nothing outside it
+        explode(s.x, s.y, s.blast);
+        pulse(s.x, s.y, s.blast * 1.15, AMBER, 0.35);
+        if (Math.hypot(s.x - p.x, s.y - p.y) < s.blast) hurt(pain * 1.6);
+        continue;
+      }
       explode(s.x, s.y, 0.8);
       burst(s.x, s.y, 8, 8, s.x0);
       if (Math.hypot(s.x - p.x, s.y - p.y) < 1.9) hurt(pain * 1.3);
@@ -983,6 +1055,9 @@ Z.game = (() => {
       if (b.len < 60) spark(b.x + ux * b.len, b.y + uy * b.len, 1, HOT, 7, 0.25, 0.25);
       if (rx * ux + ry * uy > 0 && rx * ux + ry * uy < b.len && Math.abs(rx * uy - ry * ux) < b.width / 2 + 0.4) hurt(pain * 1.7);
     }
+
+    // Blackout's power cut, over when it goes down.
+    S.dark = clamp(S.dark + (S.phase === 'boss' && S.boss.type === 'blackout' && S.boss.stage ? dt / 1.8 : -dt / 1.2), 0, 1);
 
     updatePickups(dt);
     updateDebris(dt);
@@ -1055,6 +1130,9 @@ Z.game = (() => {
   const bodyScale = p => 1 - 0.1 * p.depth;
   const lightColor = p => CYAN.map((c, i) => c + (GOLD[i] - c) * p.depth);
 
+  // The part of a ground enemy that turns to face its target.
+  const TOPS = { turret: 'barrels', tank: 'barrels', lasertank: 'emitter', flakcannon: 'flakBarrels', searchlight: 'lampHead' };
+
   function render(calm) {
     if (!S) return;
     const { level, player: p } = S, P = level.palette, M = Z.models.list;
@@ -1063,7 +1141,7 @@ Z.game = (() => {
     const eyeX = camX + rand(-shake, shake), eyeY = camY + rand(-shake, shake);
     Z.gl.begin(eyeX, eyeY, Z.rgb(P.clear));
     Z.gl.fog(Z.rgb(P.fog), 0.5);
-    S.terrain.draw(S.dist, view);
+    S.terrain.draw(S.dist, view, S.dark);
 
     const alive = S.phase !== 'dead';
     // Shadows and ground targets share depth with the terrain, so walls hide them.
@@ -1074,7 +1152,7 @@ Z.game = (() => {
     for (const e of S.enemies) {
       if (!e.info.ground) continue;
       solid(M[e.type], e.wx, e.wy - S.dist, e.z, e.yaw, 0, e.scale, e.flash);
-      if (e.type === 'turret' || e.info.tracks) Z.gl.draw(e.type === 'lasertank' ? M.emitter : M.barrels, Z.gl.matrix(e.wx, e.wy - S.dist, e.z + (e.info.tracks ? 0.2 : 0), e.yaw2 || 0, 0, e.scale), [1, 1, 1, e.flash]);
+      if (TOPS[e.type]) Z.gl.draw(M[TOPS[e.type]], Z.gl.matrix(e.wx, e.wy - S.dist, e.z + (e.info.tracks ? 0.2 : 0), e.yaw2 || 0, 0, e.scale), [1, 1, 1, e.flash]);
     }
 
     // From here on everything is at flight height and drawn over the terrain.
@@ -1118,6 +1196,23 @@ Z.game = (() => {
 
   function drawEffects(alive, calm) {
     const p = S.player, t = S.time;
+
+    // Searchlights turn from pale to orange as they lock on.
+    for (const e of S.enemies) for (const l of e.lamps || []) {
+      if (!l.on || l.x === undefined || S.phase === 'won') continue;
+      const c = PALE.map((v, i) => v + (FIRE[i] - v) * l.heat), k = (l.rest ? 0.45 : 1) * (1 + l.heat), mx = e.x + l.mx, my = e.y + l.my, a = Math.atan2(l.y - my, l.x - mx) + Math.PI / 2, ux = Math.cos(a) * l.r, uy = Math.sin(a) * l.r;
+      tri(GLOW, l.x - ux, l.y - uy, l.x + ux, l.y + uy, mx, my, c, 0.1 * k, 0.32 * k);
+      ngon(GLOW, l.x, l.y, l.r, 16, 0, c, 0.17 * k);
+      ring(NORMAL, l.x, l.y, l.r - 0.1, l.r + 0.05, 16, 0, c, l.rest ? 0.3 : 0.85);
+    }
+    // In the power cut Blackout is lit by its own engines and vents.
+    if (S.dark > 0) for (const e of S.enemies) if (e.type === 'blackout') {
+      const k = S.dark * (0.75 + 0.25 * Math.sin(t * 5));
+      for (const s of [-1, 1]) {
+        for (const y of [2.6, 0, -2.6]) ngon(GLOW, e.x + s * 3.2, e.y + y, 0.95, 8, 0, FIRE, 0.42 * k);
+        ngon(GLOW, e.x + s * 6.2, e.y + 0.1, 1.5, 10, t * 3, FIRE, 0.4 * k);
+      }
+    }
 
     // Pickups: green hexagons with a white symbol; salvage is a gold diamond.
     for (const k of S.pickups) {
@@ -1202,6 +1297,16 @@ Z.game = (() => {
     // Flak: the marker closes on the spot the shell will land.
     for (const s of S.shells) {
       const k = s.t / s.life;
+      if (s.blast) {
+        ngon(GLOW, s.x, s.y, s.blast, 18, 0, FIRE, 0.1 + 0.25 * k);
+        ring(NORMAL, s.x, s.y, s.blast - 0.2, s.blast + 0.08, 18, 0, INK, 0.7);
+        ring(NORMAL, s.x, s.y, s.blast - 0.13, s.blast, 18, 0, FIRE);
+        ring(NORMAL, s.x, s.y, s.blast * (1 - k), s.blast * (1 - k) + 0.18, 18, 0, WHITE, 0.9);
+        const x = s.x0 + (s.x - s.x0) * k, y = s.y0 + (s.y - s.y0) * k, r = 0.4 + Math.sin(k * Math.PI) * 0.45;
+        ngon(NORMAL, x, y, r + 0.15, 4, t * 7, INK);
+        ngon(NORMAL, x, y, r, 4, t * 7, FIRE);
+        continue;
+      }
       ring(NORMAL, s.x, s.y, 1.65, 1.9, 12, 0, INK, 0.7);
       ring(NORMAL, s.x, s.y, 1.72, 1.85, 12, 0, AMBER);
       ring(NORMAL, s.x, s.y, 1.72 * (1 - k), 1.72 * (1 - k) + 0.16, 12, 0, AMBER);

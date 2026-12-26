@@ -104,6 +104,10 @@ Z.ENEMIES = {
   sam: { hp: 60, r: 1.3, value: 130, drop: 0.2, ground: true },
   // Tracked enemies drive about. The laser tank stops, marks a line, then burns along it.
   lasertank: { hp: 60, r: 1.3, value: 140, drop: 0.2, ground: true, tracks: true },
+  // Fires a salvo of shells that each blast a wide circle.
+  flakcannon: { hp: 95, r: 1.45, value: 170, drop: 0.25, ground: true },
+  // Its light calls down a shell on you if you stay in it.
+  searchlight: { hp: 70, r: 1.4, value: 130, drop: 0.12, ground: true, salvage: 4 },
   relay: { hp: 60, r: 1.4, value: 120, drop: 0.12, ground: true, salvage: 4 },
   depot: { hp: 45, r: 1.4, value: 100, drop: 0.1, ground: true, salvage: 3 },
   generator: { hp: 80, r: 1.4, value: 140, drop: 0.15, ground: true, salvage: 4 },
@@ -115,6 +119,7 @@ Z.ENEMIES = {
   hydraLaser: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true, circles: [[0, 1.6, 1.3], [0, -0.8, 1.7]] },
   hydraMissile: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true },
   hydraFan: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true },
+  blackout: { hp: 8800, r: 2, value: 3600, boss: 'Blackout', circles: [[-3.2, 2.8, 1.5], [3.2, 2.8, 1.5], [-3.2, 0, 1.7], [3.2, 0, 1.7], [-3.2, -3, 1.4], [3.2, -3, 1.4], [0, 0, 1.7]] },
   zenith: { hp: 11000, r: 2, value: 4000, boss: 'Zenith', circles: [[0, 2, 1.4], [0, -0.8, 1.6], [-3, -0.6, 1.3], [3, -0.6, 1.3], [-5.6, -2.2, 1.2], [5.6, -2.2, 1.2]] },
 };
 
@@ -323,6 +328,75 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
+    name: 'Midnight Mile', theme: 'city', tier: 1.75, seed: 11, scroll: 9.9, length: 1150, root: 40, boss: 'blackout',
+    brief: 'The city sleeps under its searchlights. Knock them out, stay clear of the flak, and keep out of the light.',
+    target: { kind: 'searchlight', need: 6, label: 'Destroy 6 searchlights', reward: 2750 },
+    reward: 5300,
+    palette: {
+      clear: '#070b18', fog: '#0b1124', line: '#0a0e1c',
+      top: ['#8089a0', '#8a93aa', '#767f96'], ground: ['#2c3450', '#313a58', '#272f49'],
+      wall: ['#4a5e9c', '#2f3d70', '#1a2348'], rim: '#ffe3a3', accent: ['#26324f', '#2a3757'], raised: ['#46527a', '#4d5984'], water: ['#142c4e', '#173258'],
+      lamps: ['#ffd27a', '#ffb648', '#fff0c4'],
+    },
+    land: [[0, 0.2], [80, 0.5], [255, 0.55], [290, 0.95], [420, 0.95], [455, 0.35], [540, 0.65], [720, 0.6], [755, 1], [900, 1], [935, 0.5], [1080, 0.65], [1115, 0.9], [1130, 0]],
+    script: script()
+      .stream(25, 'dart', -7, 5, 4, { turn: 1 }).stream(33, 'viper', 5, 4, 4, { amp: 4 })
+      .one(55, 'searchlight', 5)
+      .one(72, 'hornet', 0, { gift: 'power' })
+      .line(96, 'wasp', [-8, -3, 3, 8])
+      .one(112, 'flakcannon', -4)
+      // downtown
+      .one(140, 'searchlight', -6).one(152, 'turret', 4)
+      .stream(160, 'viper', 0, 6, 4, { amp: 6 })
+      .one(190, 'lancer', -5).one(190, 'lancer', 5)
+      .one(206, 'flakcannon', 4).one(222, 'searchlight', 0)
+      .stream(230, 'dart', 8, 5, 4, { turn: -1 })
+      .one(258, 'hammer', 0, { gift: 'repair' })
+      // first high street
+      .one(300, 'turret', -4).one(318, 'searchlight', 4)
+      .line(330, 'wasp', [-4, 0, 4])
+      .one(350, 'flakcannon', -3)
+      .stream(360, 'viper', 0, 5, 4, { amp: 2.5 })
+      .one(392, 'turret', 5).one(405, 'searchlight', -5)
+      .one(425, 'hornet', 0, { gift: 'shield' })
+      // parks
+      .one(465, 'pinwheel', -5).one(465, 'pinwheel', 5, { gift: 'drones' })
+      .one(482, 'flakcannon', 0)
+      .stream(495, 'dart', -9, 6, 3, { turn: 1 }).stream(505, 'dart', 9, 6, 3, { turn: -1 })
+      .one(530, 'searchlight', 6)
+      .one(542, 'lancer', 0).one(548, 'hornet', -6)
+      // uptown
+      .line(580, 'dart', [-8, -3, 3, 8])
+      .one(594, 'mine', 4).one(610, 'mine', -4).one(630, 'mine', 0)
+      .one(604, 'flakcannon', -5).one(622, 'searchlight', -2)
+      .one(640, 'hammer', 5, { gift: 'power' })
+      .stream(655, 'viper', 0, 7, 4, { amp: 7 })
+      .one(682, 'turret', 6).one(690, 'searchlight', 3)
+      .line(700, 'wasp', [-9, -5, 0, 5, 9])
+      .one(718, 'hornet', -5).one(718, 'lancer', 5, { gift: 'repair' })
+      // second high street
+      .one(768, 'flakcannon', 4)
+      .stream(780, 'viper', 0, 5, 4, { amp: 2 })
+      .one(808, 'searchlight', -4)
+      .line(822, 'wasp', [-5, -1, 3])
+      .one(842, 'turret', 4).one(856, 'flakcannon', -4)
+      .one(880, 'hornet', 0, { gift: 'bomb' })
+      // the river end
+      .one(925, 'pinwheel', 0).one(930, 'hammer', -6, { gift: 'shield' })
+      .stream(950, 'dart', -8, 6, 3, { turn: 1 }).stream(958, 'dart', 8, 6, 3, { turn: -1 })
+      .one(975, 'searchlight', 4).one(990, 'flakcannon', -3)
+      .line(1005, 'wasp', [-8, -4, 0, 4, 8])
+      .one(1030, 'lancer', 0).one(1036, 'hornet', 6, { gift: 'power' })
+      .stream(1055, 'viper', 0, 6, 4, { amp: 6 })
+      .one(1092, 'hornet', 0, { gift: 'repair' })
+      // ground forces
+      .stream(82, 'tank', 3, 3, 4).one(175, 'lasertank', -4).stream(245, 'tank', 4, 3, 4).one(285, 'sam', -3).stream(372, 'tank', 0, 3, 4)
+      .one(450, 'sam', 5).stream(515, 'tank', -5, 4, 4).one(565, 'lasertank', 4).stream(668, 'tank', -4, 3, 4).one(740, 'sam', 0)
+      .stream(792, 'tank', 3, 3, 4).one(908, 'lasertank', 0).stream(1015, 'tank', 5, 4, 4).one(1070, 'sam', -4)
+      .list,
+  },
+  // ==========================================================================
+  {
     name: 'Zone Z', theme: 'fortress', tier: 2, seed: 14, scroll: 10, length: 1200, root: 41, boss: 'zenith',
     brief: 'The fortress itself. Its generators sit in the trench. Knock them out on the way in.',
     target: { kind: 'generator', need: 6, label: 'Destroy 6 generators', reward: 3000 },
@@ -339,7 +413,7 @@ Z.LEVELS = [
       .one(58, 'pinwheel', 0, { gift: 'power' })
       .line(88, 'wasp', [-9, -5, 5, 9])
       // trench one
-      .one(150, 'flak', -4).one(170, 'generator', -6)
+      .one(150, 'flakcannon', -4).one(170, 'generator', -6)
       .stream(172, 'viper', 0.7, 5, 4, { amp: 1.5 })
       .one(204, 'turret', 6).one(212, 'turret', 4)
       .one(230, 'generator', -5)
@@ -351,7 +425,7 @@ Z.LEVELS = [
       .one(352, 'generator', 0)
       .stream(365, 'viper', 0, 8, 3, { amp: 8 })
       // pillars
-      .line(405, 'dart', [-8, 0, 8]).one(412, 'flak', 5)
+      .line(405, 'dart', [-8, 0, 8]).one(412, 'flakcannon', 5)
       .one(425, 'mine', -4).one(445, 'mine', 4).one(468, 'mine', -3)
       .one(440, 'pinwheel', 0, { gift: 'power' })
       .one(455, 'generator', -4)
@@ -365,7 +439,7 @@ Z.LEVELS = [
       // trench two
       .one(650, 'turret', -5).one(655, 'turret', 5)
       .line(668, 'wasp', [-7, -3])
-      .one(682, 'flak', -4).one(702, 'generator', 6)
+      .one(682, 'flakcannon', -4).one(702, 'generator', 6)
       .stream(706, 'viper', -2.4, 5, 4, { amp: 1.3 })
       .one(730, 'generator', -5)
       .one(752, 'turret', 5)
@@ -377,7 +451,7 @@ Z.LEVELS = [
       .one(930, 'mine', 5).one(948, 'mine', -5)
       .one(950, 'hammer', 0, { gift: 'power' })
       .line(975, 'wasp', [-8, -4, 0, 4, 8])
-      .one(995, 'flak', 0)
+      .one(995, 'flakcannon', 0)
       .one(1012, 'lancer', -6).one(1012, 'hornet', 5)
       // gatehouse
       .one(1070, 'turret', -5).one(1075, 'turret', 5)

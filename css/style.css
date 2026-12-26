@@ -204,7 +204,8 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
   #detail { grid-column: 2; min-height: 68px; }
   #mission .panel { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 14px; }
   #mission { gap: 10px; }
-  #zones { align-content: start; }
+  #zones { align-content: start; gap: 4px; }
+  #zones button { min-height: 40px; }
   #brief { margin-top: 0; }
   #brief p { margin-bottom: 8px; }
   #brief li { padding: 3px 0; }

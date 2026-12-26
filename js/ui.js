@@ -4,14 +4,15 @@
 Z.save = (() => {
   const KEY = 'zone-z-save';
   // upgrades: level of each step. picks: the chosen side of each fork.
-  const fresh = () => ({ version: 3, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, sound: true, autofire: true });
+  const fresh = () => ({ version: 4, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, sound: true, autofire: true });
   let data = fresh();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
     if (saved && typeof saved === 'object') {
       const whole = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
       if (!saved.version && saved.upgrades) convert(saved, whole);
-      if (!(saved.version >= 3)) makeRoom(saved);
+      if (!(saved.version >= 3)) makeRoom(saved, 2); // Emerald Basin
+      if (!(saved.version >= 4)) makeRoom(saved, 3); // Midnight Mile
       data.credits = whole(saved.credits, 9999999);
       data.unlocked = Math.max(1, whole(saved.unlocked, Z.LEVELS.length));
       for (const u of Z.UPGRADES) {
@@ -23,10 +24,10 @@ Z.save = (() => {
       data.autofire = saved.autofire !== false;
     }
   } catch { /* no save, or storage is blocked: play without one */ }
-  // Emerald Basin was added in front of Zone Z, which moved from third to fourth.
-  function makeRoom(old) {
-    if (Number(old.unlocked) >= 3) old.unlocked = 4;
-    if (old.earned && typeof old.earned === 'object') old.earned = Object.fromEntries(Object.entries(old.earned).map(([k, v]) => [k.replace(/^2/, '3'), v]));
+  // A zone was added at this place in the list, moving Zone Z along by one.
+  function makeRoom(old, at) {
+    if (Number(old.unlocked) > at) old.unlocked = at + 2;
+    if (old.earned && typeof old.earned === 'object') old.earned = Object.fromEntries(Object.entries(old.earned).map(([k, v]) => [k[0] === String(at) ? at + 1 + k.slice(1) : k, v]));
   }
   // The first version sold gun and missile drones separately. Keep the better pair
   // and pay back what the other one cost.
@@ -258,7 +259,7 @@ Z.ui = (() => {
     set('shield', Math.min(1, Math.round(p.shield / p.maxShield * 100) / 100), width('shield'));
     set('armor', Math.round(p.armor / p.maxArmor * 100) / 100, v => { width('armor')(v); document.querySelector('.armor').classList.toggle('low', v < 0.3); });
     set('credits', S.credits, v => { $('credits').textContent = money(v); });
-    const T = S.level.target, noun = { depot: 'Depots', transport: 'Supply planes', relay: 'Relays', generator: 'Generators' }[T.kind];
+    const T = S.level.target, noun = { depot: 'Depots', transport: 'Supply planes', relay: 'Relays', searchlight: 'Searchlights', generator: 'Generators' }[T.kind];
     set('target', `${noun} ${Math.min(S.targets, T.need)} of ${T.need}`, v => { $('target').textContent = v; });
     set('bombs', p.bombs, v => {
       $('bombs').textContent = v;

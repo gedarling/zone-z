@@ -49,7 +49,7 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 Add an entry to `Z.LEVELS` in `js/data.js`:
 
 - `land` is a list of `[distance, density]`. 0 is open ground and 1 is packed with blocks. A clear route is always kept, and wide screens get two.
-- `theme` sets the kind of place, from `Z.THEMES` in `js/terrain.js`: `canyon`, `floes`, `jungle` or `fortress`.
+- `theme` sets the kind of place, from `Z.THEMES` in `js/terrain.js`: `canyon`, `floes`, `jungle`, `city` or `fortress`.
 - `tier` sets how tough enemies are, how fast bullets fly and how much they hurt.
 - `seed` picks a different landscape.
 - `script` lists what appears and where. `one` places a single enemy, `line` a row, and `stream` a column. `x` runs from -12 to 12 and stretches to fit wide screens. `gift` makes an enemy drop a chosen power-up.
