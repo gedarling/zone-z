@@ -5,7 +5,7 @@
   const { $, show } = Z.ui;
   const canvas = $('view'), view = Z.gl.view, save = Z.save.data;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(hover: none) and (pointer: coarse)');
-  let mode = 'title'; // title, hangar, fly, paused, result
+  let mode = 'title'; // title, hangar, mission, fly, paused, result
   let endedAt = 0;
 
   if (!Z.gl.init(canvas)) { show('nogl'); return; }
@@ -77,7 +77,7 @@
   }
   function launch() {
     Z.sound.unlock();
-    Z.game.start(Z.ui.zone, save.upgrades, {
+    Z.game.start(Z.ui.zone, Z.save.loadout(), {
       banner: Z.ui.banner,
       toast: Z.ui.toast,
       hint: () => Z.ui.toast(touch.matches ? 'Tap the arrow to fly low and hit ground targets' : 'Press E to fly low and hit ground targets', 4000),
@@ -109,6 +109,8 @@
 
   $('play').onclick = () => go('hangar');
   $('to-title').onclick = () => go('title');
+  $('to-mission').onclick = () => go('mission');
+  $('back').onclick = () => { go('hangar'); };
   // The question sits over the title screen, so the mode stays the same.
   const closeReset = () => { show('title'); if (!$('reset-open').hidden) $('reset-open').focus(); };
   $('reset-open').onclick = () => show('reset');
@@ -161,18 +163,11 @@
     backdrop.draw(drift, view);
     Z.gl.fog([0, 0, 0], 0);
     Z.gl.overhead(0, view.camY);
-    const wide = view.halfW > view.halfH;
-    if (mode === 'title' || wide) {
-      // Fit the plane and its drones into the open space between the panels.
-      const drones = Z.game.formation(save.upgrades);
-      let left = 0, right = innerWidth;
-      if (mode === 'hangar') {
-        left = document.querySelector('.zones').getBoundingClientRect().right;
-        right = document.querySelector('.shop').getBoundingClientRect().left;
-      }
+    if (mode === 'title') {
+      const drones = Z.game.formation(Z.save.loadout());
       const reach = Math.max(2.3, ...drones.map(d => Math.abs(d.slot[0]) * 0.85 + 1.1));
-      const scale = Math.min(3.6, (right - left) / view.scale / 2 / reach / 1.12), sway = calm.matches ? 0.35 : Math.sin(t * 0.6) * 0.5;
-      const x = ((left + right) / 2 - innerWidth / 2) / view.scale / 1.095, y = view.camY + (mode === 'title' ? 0.5 : 0);
+      const scale = Math.min(3.6, innerWidth / view.scale / 2 / reach / 1.12), sway = calm.matches ? 0.35 : Math.sin(t * 0.6) * 0.5;
+      const x = 0, y = view.camY + 0.5;
       const cyan = [...Z.rgb('#6ff3ff'), 1];
       for (const [m, color] of [[M.player], [M.lights, cyan]]) Z.gl.draw(m, Z.gl.matrix(x, y, 4, 0, sway, scale), color);
       // Bought drones join the plane here too, so a purchase shows at once.
@@ -188,11 +183,12 @@
   Z.gl.resize();
   // Resizing clears the canvas, so redraw before the browser shows it.
   new ResizeObserver(() => {
-    Z.gl.resize(mode !== 'title' && mode !== 'hangar');
+    Z.gl.resize(!['title', 'hangar', 'mission'].includes(mode));
     draw(0);
   }).observe(canvas);
   function draw(dt) {
-    if (mode === 'title' || mode === 'hangar') drawMenu(dt);
+    if (mode === 'hangar') Z.hangar.draw($('bay').getBoundingClientRect(), Z.save.loadout(), Z.ui.chosen, calm.matches);
+    else if (mode === 'title' || mode === 'mission') drawMenu(dt);
     else Z.game.render(calm.matches);
   }
   let last = performance.now();

@@ -3,23 +3,44 @@
 
 Z.save = (() => {
   const KEY = 'zone-z-save';
-  const fresh = () => ({ credits: 0, upgrades: {}, unlocked: 1, earned: {}, sound: true, autofire: true });
+  // upgrades: level of each step. picks: the chosen side of each fork.
+  const fresh = () => ({ version: 2, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, sound: true, autofire: true });
   let data = fresh();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
     if (saved && typeof saved === 'object') {
       const whole = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
+      if (!saved.version && saved.upgrades) convert(saved, whole);
       data.credits = whole(saved.credits, 9999999);
       data.unlocked = Math.max(1, whole(saved.unlocked, Z.LEVELS.length));
-      for (const u of Z.UPGRADES) data.upgrades[u.id] = whole(saved.upgrades?.[u.id], u.costs.length);
+      for (const u of Z.UPGRADES) {
+        data.upgrades[u.id] = whole(saved.upgrades?.[u.id], u.costs.length);
+        if (u.options?.some(o => o.id === saved.picks?.[u.id])) data.picks[u.id] = saved.picks[u.id];
+      }
       if (saved.earned && typeof saved.earned === 'object') data.earned = saved.earned;
       data.sound = saved.sound !== false;
       data.autofire = saved.autofire !== false;
     }
   } catch { /* no save, or storage is blocked: play without one */ }
+  // The first version sold gun and missile drones separately. Keep the better pair
+  // and pay back what the other one cost.
+  function convert(old, whole) {
+    const prices = { wing: [1800, 3600, 5800], missile: [2200, 4200, 6800] };
+    const wing = whole(old.upgrades.wing, 3), missile = whole(old.upgrades.missile, 3);
+    const [keep, drop] = missile > wing ? ['missile', 'wing'] : ['wing', 'missile'];
+    old.upgrades.drones = Math.max(wing, missile);
+    old.picks = { drones: keep };
+    old.credits = whole(old.credits, 9999999) + prices[drop].slice(0, Math.min(wing, missile)).reduce((a, b) => a + b, 0);
+  }
   return {
     data,
     write() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* storage blocked */ } },
+    // The level of everything that is switched on, by name.
+    loadout() {
+      const out = {};
+      for (const u of Z.UPGRADES) out[u.options ? data.picks[u.id] || u.options[0].id : u.id] = data.upgrades[u.id] || 0;
+      return out;
+    },
     started: () => data.credits > 0 || data.unlocked > 1 || Object.values(data.upgrades).some(Boolean) || Object.keys(data.earned).length > 0,
     // Back to a new game. Settings are kept, and `data` stays the same object because others hold on to it.
     reset() {
@@ -40,7 +61,7 @@ Z.ui = (() => {
     if (text !== undefined) n.textContent = text;
     return n;
   };
-  const SCREENS = ['title', 'hangar', 'paused', 'result', 'reset', 'nogl'];
+  const SCREENS = ['title', 'hangar', 'mission', 'paused', 'result', 'reset', 'nogl'];
   let zone = Math.min(save.unlocked, Z.LEVELS.length) - 1;
 
   // Show one screen (or none, in flight) and put focus on its main button.
@@ -48,6 +69,7 @@ Z.ui = (() => {
     for (const s of SCREENS) $(s).hidden = s !== name;
     $('hud').hidden = !(name === null || name === 'paused');
     if (name === 'hangar') drawHangar();
+    if (name === 'mission') drawMissions();
     if (name === 'title') $('reset-open').hidden = !Z.save.started();
     if (name) {
       $(name).scrollTop = 0;
@@ -70,9 +92,8 @@ Z.ui = (() => {
     });
   }
 
-  // ---- Hangar --------------------------------------------------------------
-  function drawHangar() {
-    $('wallet').textContent = money(save.credits);
+  // ---- Missions ------------------------------------------------------------
+  function drawMissions() {
     $('zones').replaceChildren(...Z.LEVELS.map((L, i) => {
       const locked = i >= save.unlocked;
       const b = el('button');
@@ -80,10 +101,9 @@ Z.ui = (() => {
       b.disabled = locked;
       b.setAttribute('aria-pressed', i === zone);
       b.append(el('span', '', L.name), el('span', '', locked ? 'Locked' : save.earned[i + 'clear'] ? 'Cleared' : ''));
-      b.onclick = () => { zone = i; Z.sound.play('click'); drawHangar(); $('zones').children[i].focus(); };
+      b.onclick = () => { zone = i; Z.sound.play('click'); drawMissions(); $('zones').children[i].focus(); };
       return b;
     }));
-
     const list = el('ul');
     for (const o of objectives(zone)) {
       const li = el('li');
@@ -91,38 +111,90 @@ Z.ui = (() => {
       list.append(li);
     }
     $('brief').replaceChildren(el('p', '', Z.LEVELS[zone].brief), list);
+  }
 
-    $('shop').replaceChildren(...Z.UPGRADES.map(u => {
-      const level = save.upgrades[u.id] || 0, max = level >= u.costs.length, cost = u.costs[level];
-      const li = el('li'), name = el('span', 'name', u.name), pips = el('span', 'pips');
-      pips.setAttribute('role', 'img');
-      pips.setAttribute('aria-label', `level ${level} of ${u.costs.length}`);
-      u.costs.forEach((_, i) => pips.append(el('i', i < level ? 'on' : '')));
-      name.append(pips);
-      const b = el('button', 'num', max ? 'Full' : money(cost));
-      const can = !max && save.credits >= cost;
+  // ---- Hangar --------------------------------------------------------------
+  let chosen = 'cannon'; // the upgrade shown in the detail strip
+  // Every buyable thing, with its step and tree. The sides of a fork count separately.
+  const parts = Z.TREES.flatMap(tree => tree.steps.flatMap((step, i) => (step.options || [step]).map(o => ({ id: o.id, name: o.name, notes: o.notes, step, tree, before: tree.steps[i - 1] }))));
+  const partOf = id => parts.find(p => p.id === id);
+  const levelOf = step => save.upgrades[step.id] || 0;
+  const isOpen = p => !p.before || levelOf(p.step) > 0 || levelOf(p.before) > 0;
+  // At level 0 nothing on a fork is chosen yet.
+  const isActive = p => levelOf(p.step) > 0 && (!p.step.options || (save.picks[p.step.id] || p.step.options[0].id) === p.id);
+  const nameOf = step => step.options ? step.options.map(o => o.name).join(' or ') : step.name;
+
+  function drawHangar(focus) {
+    $('wallet').textContent = money(save.credits);
+    const tab = partOf(chosen).tree.id;
+    $('tabs').replaceChildren(...Z.TREES.map(tree => {
+      const b = el('button', '', tree.name);
       b.type = 'button';
-      b.setAttribute('aria-disabled', !can);
-      b.setAttribute('aria-label', max ? `${u.name} fully upgraded` : `Buy ${u.name} for ${money(cost)} credits${can ? '' : ', not enough credits'}`);
-      b.onclick = () => {
-        if (!can) return;
-        save.credits -= cost;
-        save.upgrades[u.id] = level + 1;
-        Z.save.write();
-        Z.sound.play('buy');
-        drawHangar();
-        $('shop').querySelector(`[data-id=${u.id}] button`).focus();
-      };
-      li.dataset.id = u.id;
-      li.append(name, el('span', 'note', max ? 'Fully upgraded' : u.notes[level]), b);
-      return li;
+      b.setAttribute('aria-pressed', tree.id === tab);
+      b.onclick = () => { chosen = parts.find(p => p.tree === tree).id; Z.sound.play('click'); drawHangar(); $('tabs').querySelector('[aria-pressed=true]').focus(); };
+      return b;
     }));
-    $('launch').textContent = 'Launch';
+    $('trees').replaceChildren(...Z.TREES.map(tree => {
+      const box = el('div', `panel tree${tree.id === tab ? ' current' : ''}`);
+      box.append(el('h3', '', tree.name));
+      for (const step of tree.steps) {
+        const mine = parts.filter(p => p.step === step), row = el('div', `step${step.options ? ' fork' : ''}${isOpen(mine[0]) ? ' open' : ''}${levelOf(step) ? ' owned' : ''}`);
+        row.append(...mine.map(drawPart));
+        if (step.options) row.append(el('span', 'or', 'or'));
+        box.append(row);
+      }
+      return box;
+    }));
+    drawDetail();
+    if (focus) $('trees').querySelector(`[data-id=${focus}]`).focus();
+  }
+
+  function drawPart(p) {
+    const level = levelOf(p.step), cost = p.step.costs[level], open = isOpen(p), active = isActive(p);
+    const lit = active || !level, pips = el('span', 'pips');
+    p.step.costs.forEach((_, i) => pips.append(el('i', active && i < level ? 'on' : '')));
+    const can = open && lit && cost !== undefined && save.credits >= cost;
+    const b = el('button', `part${open ? '' : ' locked'}${active ? ' active' : ''}${lit ? '' : ' unused'}${can ? ' can' : ''}`);
+    b.type = 'button';
+    b.dataset.id = p.id;
+    b.setAttribute('aria-pressed', p.id === chosen);
+    b.setAttribute('aria-label', `${p.name}, ${!open ? 'locked' : !lit ? 'not equipped' : `level ${level} of ${p.step.costs.length}`}${can ? ', can afford' : ''}`);
+    b.append(el('span', '', p.name), pips);
+    b.onclick = () => { chosen = p.id; Z.sound.play('click'); drawHangar(p.id); };
+    return b;
+  }
+
+  function drawDetail() {
+    const p = partOf(chosen), { step } = p, level = levelOf(step), cost = step.costs[level], active = isActive(p);
+    const swap = level > 0 && !active, max = cost === undefined;
+    $('detail-name').textContent = p.name;
+    $('detail-level').textContent = level ? `Level ${level} of ${step.costs.length}` : '';
+    const lines = [];
+    if (swap) lines.push(p.notes[level - 1]);
+    else {
+      if (level) lines.push(`Now: ${p.notes[level - 1]}`);
+      if (!max) lines.push(level ? `Next: ${p.notes[level]}` : p.notes[0]);
+    }
+    if (step.options && !active) lines.push(swap ? 'Keeps the same level.' : 'Equip one side of a fork. Swapping is free.');
+    $('detail-text').replaceChildren(...lines.map(t => el('span', '', t)));
+    const b = $('buy'), can = swap || (isOpen(p) && !max && save.credits >= cost);
+    b.textContent = swap ? 'Swap to this' : max ? 'Fully upgraded' : !isOpen(p) ? `Needs ${nameOf(p.before)}` : can ? `Buy for ${money(cost)}` : `${money(cost)} credits`;
+    b.setAttribute('aria-disabled', !can);
+    b.onclick = () => {
+      if (!can) return;
+      if (!swap) { save.credits -= cost; save.upgrades[step.id] = level + 1; }
+      if (step.options) save.picks[step.id] = p.id;
+      Z.save.write();
+      Z.sound.play('buy');
+      drawHangar();
+      b.focus();
+    };
   }
 
   function reset() {
     Z.save.reset();
     zone = 0;
+    chosen = 'cannon';
   }
 
   // ---- Results -------------------------------------------------------------
@@ -208,5 +280,5 @@ Z.ui = (() => {
     }
   }
 
-  return { $, show, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; } };
+  return { $, show, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; }, get chosen() { return partOf(chosen).step.id; } };
 })();

@@ -135,14 +135,14 @@ Z.gl = (() => {
   }
 
   // The terrain is drawn first, tilted.
-  function begin(camX, camY, clear) {
+  function begin(camX, camY, clear, tilt = Z.TILT) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(clear[0], clear[1], clear[2], 1);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(lit.p);
-    camera(camX, camY, Z.TILT);
+    camera(camX, camY, tilt);
     for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     fog([0, 0, 0], 0);

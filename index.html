@@ -59,17 +59,30 @@
     <h2>Hangar</h2>
     <p class="wallet"><span id="wallet" class="num"></span> credits</p>
   </header>
-  <div class="panel zones">
-    <h3>Zone</h3>
-    <div id="zones" role="group" aria-label="Choose a zone"></div>
+  <div id="bay"></div>
+  <div id="tabs" role="group" aria-label="Upgrade trees"></div>
+  <div id="trees"></div>
+  <footer>
+    <div class="panel" id="detail">
+      <div role="status">
+        <h3><span id="detail-name"></span> <span id="detail-level"></span></h3>
+        <p id="detail-text"></p>
+      </div>
+      <button id="buy" class="num" type="button"></button>
+    </div>
+    <button class="quiet" id="to-title" type="button">Back to title</button>
+    <button class="primary" id="to-mission" type="button">Choose mission</button>
+  </footer>
+</section>
+
+<section id="mission" class="screen" hidden>
+  <h2>Choose a mission</h2>
+  <div class="panel">
+    <div id="zones" role="group" aria-label="Zones"></div>
     <div id="brief"></div>
   </div>
-  <div class="panel shop">
-    <h3>Upgrades</h3>
-    <ul id="shop"></ul>
-  </div>
   <footer>
-    <button class="quiet" id="to-title" type="button">Back to title</button>
+    <button class="quiet" id="back" type="button">Back to hangar</button>
     <button class="primary" id="launch" type="button">Launch</button>
   </footer>
 </section>
@@ -118,6 +131,7 @@
 <script src="js/data.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/game.js"></script>
+<script src="js/hangar.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
 </body>

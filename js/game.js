@@ -159,6 +159,10 @@ Z.game = (() => {
     for (const e of [...S.enemies]) if (e.y < view.top + 1) damage(e, e.info.boss ? 220 : 130, true);
   }
 
+  // Ram plating softens hitting things.
+  const impact = () => [1, 0.75, 0.55, 0.4][S.up('plating')];
+  const earn = n => { S.credits += Math.round(n * (1 + 0.1 * S.up('contract'))); };
+
   // Switch between high flight (hits aircraft) and low flight (hits ground targets).
   function dive() {
     const p = S.player;
@@ -169,7 +173,8 @@ Z.game = (() => {
   }
 
   function fire(x, y, angle, dmg) {
-    S.rounds.push({ low: S.player.low, x, y, vx: Math.cos(angle) * 42, vy: Math.sin(angle) * 42, a: angle, dmg });
+    const pierce = S.up('pierce'); // how many more targets it can go through
+    S.rounds.push({ low: S.player.low, x, y, vx: Math.cos(angle) * 42, vy: Math.sin(angle) * 42, a: angle, dmg: dmg * (1 + 0.05 * pierce), pierce, struck: null });
   }
 
   function updatePlayer(dt, input) {
@@ -231,7 +236,7 @@ Z.game = (() => {
       p.y = clamp(p.y + h.ny * h.depth, -FH + 2.6, FH - 3);
       const into = p.vx * h.nx + p.vy * h.ny;
       if (into < 0) { p.vx -= into * h.nx; p.vy -= into * h.ny; }
-      if (pass === 0 && hurt(30, 'rock')) {
+      if (pass === 0 && hurt(30 * impact(), 'rock')) {
         S.rockHits++;
         p.safe = 1.1;
         p.kx = h.nx * 13;
@@ -246,18 +251,19 @@ Z.game = (() => {
     if (p.shieldDelay <= 0) p.shield = Math.min(p.maxShield, p.shield + (7 + 3 * Math.floor(S.up('shield') / 2)) * dt);
 
     // Weapons
+    const rate = 1 + 0.1 * S.up('rapid');
     if (input.fire && S.time > 1) {
       p.gun -= dt;
       p.wing -= dt;
       p.missile -= dt;
       if (p.gun <= 0) {
-        p.gun = Math.max(0, p.gun + 0.125);
+        p.gun = Math.max(0, p.gun + 0.125 / rate);
         for (const [dx, a, dmg] of Z.CANNON[Math.min(8, 1 + S.up('cannon') + p.power)]) fire(p.x + dx, p.y + 1.6, Math.PI / 2 + a, dmg);
         for (const d of p.wingmen) if (d.kind === 'escortDrone') { fire(d.x, d.y + 0.6, Math.PI / 2, 4); d.kick = 0.6; }
         sfx('shot');
       }
       if (S.up('wing') && p.wing <= 0) {
-        p.wing = 0.25;
+        p.wing = 0.25 / rate;
         for (const d of p.wingmen) {
           if (d.kind !== 'gunDrone') continue;
           const [a, dmg] = Z.WING[S.up('wing')][d.index];
@@ -597,7 +603,7 @@ Z.game = (() => {
     if (info.boss) {
       S.phase = 'won';
       S.phaseTime = 0;
-      S.credits += info.value;
+      earn(info.value);
       S.shots.length = S.beams.length = S.shells.length = 0;
       S.shake = 1.2;
       for (const other of S.enemies) if (!other.gone) { other.gone = true; explode(other.x, other.y, 1); }
@@ -608,8 +614,11 @@ Z.game = (() => {
       return;
     }
     S.beams = S.beams.filter(b => b.e !== e);
-    S.credits += info.value;
-    if (!['missile', 'mine', 'arm'].includes(e.type)) S.killed++;
+    earn(info.value);
+    if (!['missile', 'mine', 'arm'].includes(e.type)) {
+      S.killed++;
+      if (S.phase !== 'dead') S.player.armor = Math.min(S.player.maxArmor, S.player.armor + 0.5 * S.up('repair'));
+    }
     if (e.type === S.level.target.kind) {
       S.targets++;
       if (S.targets === S.level.target.need) S.hooks.banner('Objective complete', S.level.target.label);
@@ -618,7 +627,7 @@ Z.game = (() => {
     for (let i = 0; i < (info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
     if (e.gift) drop(e.gift, e.x, e.y);
     else {
-      S.luck += info.drop;
+      S.luck += info.drop * (1 + 0.25 * S.up('beacon'));
       if (S.luck >= 1 && info.drop) { S.luck -= 1; drop(choosePower(), e.x, e.y); }
     }
   }
@@ -638,8 +647,8 @@ Z.game = (() => {
   const drop = (kind, x, y) => S.pickups.push({ kind, x: clamp(x, -FW + 1.5, FW - 1.5), y, vx: rand(-2, 2), vy: rand(1, 4), t: 0 });
 
   const PICKUPS = {
-    credit: { act: () => { S.credits += 50; } },
-    power: { name: 'Cannon boosted', act: p => { if (p.power < 3) p.power++; else S.credits += 200; } },
+    credit: { act: () => earn(50) },
+    power: { name: 'Cannon boosted', act: p => { if (p.power < 3) p.power++; else earn(200); } },
     repair: { name: 'Armor repaired', act: p => { p.armor = Math.min(p.maxArmor, p.armor + 35); } },
     shield: { name: 'Shield overcharged', act: p => { p.shield = p.maxShield + 30; p.shieldDelay = 6; } },
     bomb: { name: 'Bomb loaded', act: p => { p.bombs = Math.min(6, p.bombs + 1); } },
@@ -717,8 +726,8 @@ Z.game = (() => {
       if (S.phase !== 'won') BRAINS[e.type](e, dt);
       if (e.y < view.bottom - 5 || (e.dive && e.y > view.top + 3) || (e.t > 2 && !e.info.ground && !e.info.boss && (Math.abs(e.x) > view.halfW + 4 && Math.abs(e.x) > FW + 8))) e.gone = true;
       if (!e.gone && !e.info.ground && (!p.low || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
-        if (e.type === 'missile') { hurt(20); explode(e.x, e.y, 0.7); e.gone = true; }
-        else if (hurt(25)) { if (!e.info.boss && !e.locked) damage(e, 150); }
+        if (e.type === 'missile') { hurt(20 * impact()); explode(e.x, e.y, 0.7); e.gone = true; }
+        else if (hurt(25 * impact())) { if (!e.info.boss && !e.locked) damage(e, 150); }
       }
     }
 
@@ -730,8 +739,8 @@ Z.game = (() => {
       if (b.y > view.top + 0.5 || Math.abs(b.x) > edge) { b.gone = true; continue; }
       if (S.terrain.hit(b.x, b.y + S.dist)) { b.gone = true; spark(b.x, b.y, 2, Z.rgb(S.level.palette.rim), 5, 0.18, 0.25); continue; }
       for (const e of S.enemies) {
-        if (e.gone || (e.type !== 'missile' && !sameLevel(e, b.low)) || !touches(e, b.x, b.y, 0.25)) continue;
-        b.gone = true;
+        if (e.gone || (e.type !== 'missile' && !sameLevel(e, b.low)) || !touches(e, b.x, b.y, 0.25) || b.struck?.includes(e)) continue;
+        if (b.pierce && !e.info.boss && !e.locked) { b.pierce--; (b.struck ||= []).push(e); } else b.gone = true;
         spark(b.x, b.y, e.locked ? 1 : 2, e.locked ? WHITE : CYAN, 6, 0.2, 0.2);
         damage(e, b.dmg);
         break;

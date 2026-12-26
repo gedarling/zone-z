@@ -19,7 +19,9 @@ Open `index.html` in a browser, or host the folder anywhere that serves static f
 
 Fly **high** to hit aircraft and **low** to hit ground targets, which get white brackets when your guns can reach them. The plane shows its own height: flying low it is smaller, its shadow is close and its lights turn from cyan to amber. Flying low also takes you under aircraft, but bullets still find you.
 
-Weapon upgrades fly alongside as drones: gun drones fire angled shots and missile drones launch seekers. They can't be hit.
+Between flights, spend credits in the hangar on three upgrade trees: offense, defense and utility. Buying a step opens the next one down. At a fork you equip one side. Both sides share the same level, and swapping is free. What you buy shows up on the jet.
+
+Drones fly alongside: gun drones fire angled shots and missile drones launch seekers. They can't be hit.
 
 Only the light gray blocks with a bright rim are solid. Terraces, ramps, water and scenery are all below you, even in low flight. The rim is the exact edge, and hitting one costs 30 armor and shield and knocks you back. The playfield widens on wide screens, including phones held sideways, and stays narrow on phones held upright.
 
@@ -31,12 +33,13 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 
 | File | What it does |
 |---|---|
-| `js/data.js` | Weapons, shop prices, enemy stats and the three zones |
+| `js/data.js` | Upgrade trees, weapons, enemy stats and the three zones |
 | `js/game.js` | The flight: player, enemy behavior, bosses, bullets, pickups, drawing |
 | `js/terrain.js` | The tiled ground, the solid blocks on it, and collision with them |
 | `js/models.js` | Aircraft and buildings, built from facets in code |
 | `js/gl.js` | Small WebGL renderer |
-| `js/ui.js` | Saved progress, hangar, results, in-flight display |
+| `js/hangar.js` | The hangar scene: the jet from the side, with its upgrades fitted |
+| `js/ui.js` | Saved progress, upgrade trees, missions, results, in-flight display |
 | `js/main.js` | Input, frame loop, screen changes |
 | `js/sound.js` | Synthesized effects and music |
 

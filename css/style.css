@@ -115,23 +115,73 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 }
 
 /* ---- Hangar ---- */
-#hangar {
-  display: grid;
-  grid-template: auto 1fr auto / minmax(290px, 360px) minmax(180px, 1fr) minmax(360px, 440px);
-  grid-template-areas: "head head head" "zones . shop" "foot foot foot";
-  gap: 18px 24px;
-  max-width: 1500px;
-  margin: 0 auto;
-}
-#hangar header { grid-area: head; display: flex; align-items: baseline; justify-content: space-between; text-shadow: 0 0 12px var(--ink), 0 0 4px var(--ink); }
-#hangar h2 { font-size: 44px; }
+/* The bay is an empty space. The jet is drawn behind it, sized to fit. */
+#hangar { display: grid; grid-template: auto minmax(200px, 1fr) auto auto / minmax(0, 1fr); gap: 14px; padding-top: calc(18px + var(--t)); padding-bottom: calc(18px + var(--b)); }
+#hangar header { display: flex; align-items: baseline; justify-content: space-between; text-shadow: 0 0 12px var(--ink), 0 0 4px var(--ink); }
+#hangar h2, #mission h2 { font-size: 44px; }
 .wallet { font-size: 20px; }
 .wallet .num { font-size: 32px; font-weight: 700; color: var(--gold); }
-.zones { grid-area: zones; align-self: start; }
-.shop { grid-area: shop; align-self: start; }
-#hangar footer { grid-area: foot; display: flex; justify-content: space-between; align-items: center; }
-#launch { min-width: 220px; }
+#trees, #hangar footer { width: 100%; max-width: 1360px; margin: 0 auto; }
+#trees { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+#tabs { display: none; }
+.tree { padding: 14px 18px 16px; }
+.tree h3 { margin-bottom: 10px; }
 
+/* Lines join each step to the next: straight down, or out and back round a fork. */
+.step { --wire: var(--line); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.step.fork { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.step + .step { margin-top: 16px; }
+.step.open { --wire: var(--cyan); }
+.step + .step::before { content: ""; position: absolute; top: -16px; left: calc(50% - 1px); width: 2px; height: 16px; background: var(--wire); }
+.step.fork::before { height: 8px !important; }
+.step.fork::after { content: ""; position: absolute; top: -8px; left: calc(25% - 6.5px); right: calc(25% - 6.5px); height: 8px; border: solid var(--wire); border-width: 2px 2px 0; }
+.step.fork + .step::before { height: 24px; top: -24px; }
+.or { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--dim); font-size: 14px; line-height: 1; }
+
+.part { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 10px; min-height: 46px; padding: 5px 12px; text-align: left; line-height: 1.15; font-weight: 700; background: #1b2130; border: 1px solid var(--line); }
+.fork .part { flex-direction: column; align-items: flex-start; justify-content: center; }
+.part:hover { border-color: var(--dim); }
+.part.active { background: #17353f; border-color: #3f8c99; }
+.part.can { border-color: var(--gold); }
+.part.locked, .part.unused { color: #929db4; background: none; font-weight: 400; }
+.part.locked { border-style: dashed; }
+.part[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
+.pips { display: flex; gap: 3px; }
+.pips i { width: 11px; height: 7px; background: #46506a; }
+.pips i.on { background: var(--cyan); }
+
+#hangar footer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; }
+#detail { grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 92px; padding: 10px 18px; }
+#detail h3 { margin: 0 0 3px; }
+#detail-level { margin-left: 6px; font-size: 15px; font-weight: 400; color: var(--cyan); }
+#detail-text { color: var(--dim); font-size: 15px; line-height: 1.3; }
+#detail-text span { display: block; }
+#buy { flex: none; max-width: 210px; min-width: 130px; min-height: 48px; padding: 4px 16px; font-weight: 700; line-height: 1.15; background: var(--gold); color: var(--ink); }
+#buy:hover { background: #ffe27d; }
+#buy[aria-disabled="true"] { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); cursor: default; font-weight: 400; }
+
+@media (max-width: 980px) {
+  #hangar { grid-template-rows: auto minmax(170px, 1fr) auto auto auto; gap: 10px; padding: calc(12px + var(--t)) calc(14px + var(--r)) 0 calc(14px + var(--l)); }
+  #hangar h2, #mission h2 { font-size: 34px; }
+  .wallet .num { font-size: 26px; }
+  #tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  #tabs button { min-height: 44px; border: 1px solid var(--line); background: var(--panel); }
+  #tabs button[aria-pressed="true"] { background: var(--text); color: var(--ink); font-weight: 700; }
+  #trees { grid-template-columns: minmax(0, 1fr); }
+  .tree:not(.current) { display: none; }
+  .tree h3 { display: none; }
+  .tree { padding: 14px; }
+  #hangar footer { position: sticky; bottom: 0; grid-template-columns: auto minmax(0, 1fr); gap: 10px; width: auto; margin: 0 calc(-14px - var(--r)) 0 calc(-14px - var(--l)); padding: 10px calc(14px + var(--r)) calc(12px + var(--b)) calc(14px + var(--l)); background: var(--ink); }
+  #detail { grid-column: 1 / 3; padding: 0; background: none; clip-path: none; gap: 12px; min-height: 106px; }
+  #buy { max-width: 130px; min-width: 112px; padding: 4px 10px; }
+}
+
+/* ---- Mission ---- */
+#mission { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+#mission h2 { text-shadow: 0 0 12px var(--ink), 0 0 4px var(--ink); }
+#mission .panel { width: min(520px, 100%); margin: auto 0; flex: none; }
+#mission footer { position: sticky; bottom: 0; display: flex; justify-content: space-between; gap: 12px; width: min(520px, 100%); }
+#launch { flex: 1; max-width: 300px; }
 #zones { display: grid; gap: 6px; }
 #zones button { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 14px; text-align: left; border: 1px solid var(--line); }
 #zones button:hover:not(:disabled) { border-color: var(--dim); }
@@ -142,30 +192,22 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 #brief li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--line); }
 #brief li .num { color: var(--gold); white-space: nowrap; }
 
-#shop li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
-#shop li:first-child { border-top: 0; padding-top: 0; }
-#shop .name { display: flex; align-items: center; gap: 10px; font-weight: 700; }
-#shop .note { color: var(--dim); font-size: 15px; }
-#shop button { grid-column: 2; grid-row: 1 / 3; min-width: 92px; min-height: 44px; font-weight: 700; background: var(--gold); color: var(--ink); }
-#shop button:hover { background: #ffe27d; }
-#shop button[aria-disabled="true"] { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); cursor: default; font-weight: 400; }
-.pips { display: flex; gap: 3px; }
-.pips i { width: 12px; height: 8px; background: var(--line); }
-.pips i.on { background: var(--cyan); }
-
-@media (max-width: 980px) {
-  #hangar {
-    grid-template: auto auto auto auto / minmax(0, 1fr);
-    grid-template-areas: "head" "zones" "shop" "foot";
-    align-content: start;
-    gap: 14px;
-    padding: calc(14px + var(--t)) calc(14px + var(--r)) 0 calc(14px + var(--l));
-    background: rgba(14, 17, 24, .45);
-  }
-  #hangar h2 { font-size: 34px; }
-  .wallet .num { font-size: 26px; }
-  #hangar footer { position: sticky; bottom: 0; gap: 10px; margin: 0 calc(-14px - var(--r)) 0 calc(-14px - var(--l)); padding: 12px calc(14px + var(--r)) calc(12px + var(--b)) calc(14px + var(--l)); background: var(--ink); }
-  #launch { flex: 1; min-width: 0; }
+/* A phone held sideways: jet on the left, one tree on the right. */
+@media (max-width: 980px) and (max-height: 520px) {
+  #hangar { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; }
+  #bay { grid-area: 2 / 1; }
+  #tabs { grid-area: 1 / 2; }
+  #trees { grid-area: 2 / 2; align-self: start; }
+  .tree { padding: 8px 12px; }
+  .part { min-height: 40px; padding: 2px 12px; }
+  #hangar footer { grid-area: 3 / 1 / 4 / 3; grid-template-columns: auto minmax(0, 1fr) auto; padding-top: 8px; padding-bottom: calc(8px + var(--b)); }
+  #detail { grid-column: 2; min-height: 68px; }
+  #mission .panel { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 14px; }
+  #mission { gap: 10px; }
+  #zones { align-content: start; }
+  #brief { margin-top: 0; }
+  #brief p { margin-bottom: 8px; }
+  #brief li { padding: 3px 0; }
 }
 
 /* ---- Pause and results ---- */

@@ -1,18 +1,63 @@
 // Tuning lives here: weapons, shop prices, enemy stats and the three zones.
 'use strict';
 
-// ---- Shop ------------------------------------------------------------------
+// ---- Upgrade trees ---------------------------------------------------------
+// Each tree is bought from the top down: one level of a step opens the next.
 // costs[i] is the price of going from level i to level i + 1.
-Z.UPGRADES = [
-  { id: 'cannon', name: 'Main cannon', costs: [1200, 2600, 4600, 7500], notes: ['Heavier rounds', 'Adds a third barrel', 'Adds a wider pair', 'Five heavy barrels'] },
-  { id: 'wing', name: 'Gun drones', costs: [1800, 3600, 5800], notes: ['Two drones that fire angled shots', 'Heavier drone rounds', 'Four gun drones'] },
-  { id: 'missile', name: 'Missile drones', costs: [2200, 4200, 6800], notes: ['Two drones that launch seekers', 'Faster reload', 'Two seekers from each drone'] },
-  { id: 'armor', name: 'Armor', costs: [900, 1800, 3200, 5200], notes: ['+25 armor', '+25 armor', '+25 armor', '+25 armor'] },
-  { id: 'shield', name: 'Shield', costs: [1100, 2100, 3600, 5600], notes: ['+20 shield', '+20 shield, faster recharge', '+20 shield', '+20 shield, faster recharge'] },
-  { id: 'engine', name: 'Engine', costs: [800, 1700, 3000], notes: ['+12% speed', '+12% speed', '+12% speed'] },
-  { id: 'bomb', name: 'Bomb bay', costs: [1000, 2400], notes: ['Start with 3 bombs', 'Start with 4 bombs'] },
-  { id: 'magnet', name: 'Salvage magnet', costs: [600, 1400], notes: ['Pull pickups from further away', 'Pull pickups from most of the screen'] },
+// A step with `options` is a fork. Both sides share its level, only the chosen one
+// works, and swapping is free.
+Z.TREES = [
+  {
+    id: 'offense', name: 'Offense',
+    steps: [
+      { id: 'cannon', name: 'Main cannon', costs: [1200, 2600, 4600, 7500], notes: ['Heavier rounds', 'Adds a third barrel', 'Adds a wider pair', 'Five heavy barrels'] },
+      {
+        id: 'rounds', costs: [1000, 2200, 4000],
+        options: [
+          { id: 'rapid', name: 'Rapid feed', notes: ['Guns fire 10% faster', 'Guns fire 20% faster', 'Guns fire 30% faster'] },
+          { id: 'pierce', name: 'Piercing rounds', notes: ['Rounds pass through 1 target, +5% damage', 'Rounds pass through 2 targets, +10% damage', 'Rounds pass through 3 targets, +15% damage'] },
+        ],
+      },
+      {
+        id: 'drones', costs: [1900, 3800, 6200],
+        options: [
+          { id: 'wing', name: 'Gun drones', notes: ['Two drones that fire angled shots', 'Two drones with heavier rounds', 'Four gun drones'] },
+          { id: 'missile', name: 'Missile drones', notes: ['Two drones that launch seekers', 'Two drones that reload faster', 'Two seekers from each drone'] },
+        ],
+      },
+      { id: 'bomb', name: 'Bomb bay', costs: [1000, 2400], notes: ['Start with 3 bombs', 'Start with 4 bombs'] },
+    ],
+  },
+  {
+    id: 'defense', name: 'Defense',
+    steps: [
+      { id: 'armor', name: 'Armor', costs: [900, 1800, 3200, 5200], notes: ['125 armor', '150 armor', '175 armor', '200 armor'] },
+      {
+        id: 'hull', costs: [900, 1800, 3200],
+        options: [
+          { id: 'plating', name: 'Ram plating', notes: ['Rock and collisions hurt 25% less', 'Rock and collisions hurt 45% less', 'Rock and collisions hurt 60% less'] },
+          { id: 'repair', name: 'Field repair', notes: ['1 armor back for every 2 kills', '1 armor back for every kill', '3 armor back for every 2 kills'] },
+        ],
+      },
+      { id: 'shield', name: 'Shield', costs: [1100, 2100, 3600, 5600], notes: ['60 shield', '80 shield, faster recharge', '100 shield', '120 shield, fastest recharge'] },
+    ],
+  },
+  {
+    id: 'utility', name: 'Utility',
+    steps: [
+      { id: 'engine', name: 'Engine', costs: [800, 1700, 3000], notes: ['12% faster', '24% faster', '36% faster'] },
+      { id: 'magnet', name: 'Salvage magnet', costs: [600, 1400], notes: ['Pull pickups from further away', 'Pull pickups from most of the screen'] },
+      {
+        id: 'systems', costs: [900, 1800, 3200],
+        options: [
+          { id: 'contract', name: 'Salvage contract', notes: ['Earn 10% more in flight', 'Earn 20% more in flight', 'Earn 30% more in flight'] },
+          { id: 'beacon', name: 'Supply beacon', notes: ['Power-ups drop 25% more often', 'Power-ups drop 50% more often', 'Power-ups drop 75% more often'] },
+        ],
+      },
+    ],
+  },
 ];
+Z.UPGRADES = Z.TREES.flatMap(tree => tree.steps);
 
 // ---- Player weapons: [x offset, angle, damage] per round --------------------
 // Shop levels use rows 1-5. In-flight power-ups can push it up to row 8.
