@@ -156,6 +156,12 @@ Z.models = (() => {
       .prism(8, 0.62, 0.5, 1.1, DARK, { side: '#ff4b3e', inset: 0.7 }).done();
     m.tank = builder().box(0.72, 0, 0.5, 2.3, -0.6, 0.4, DARK, { side: '#171a24' }).box(-0.72, 0, 0.5, 2.3, -0.6, 0.4, DARK, { side: '#171a24' })
       .box(0, 0, 1.2, 2.0, -0.4, 0.65, '#ff8a3d', { side: '#a34a14' }).prism(6, 0.55, 0.6, 1.0, WHITE, { side: '#ffb072' }).done();
+    m.lasertank = builder().box(0.8, 0, 0.55, 2.5, -0.6, 0.4, DARK, { side: '#171a24' }).box(-0.8, 0, 0.55, 2.5, -0.6, 0.4, DARK, { side: '#171a24' })
+      .box(0, 0, 1.3, 2.2, -0.4, 0.6, '#ff4fa3', { side: '#8a1d56' }).done();
+    m.emitter = builder().prism(6, 0.68, 0.6, 1.05, WHITE, { side: '#ffc4e0' }).box(0, 0.95, 0.42, 1.5, 0.6, 0.95, DARK, { side: '#171a24' })
+      .prism(6, 0.36, 0.6, 1.1, '#ff2f6d', { y: 1.75 }).done();
+    m.relay = pad().prism(6, 0.95, 0.1, 0.6, '#ffd23f', { side: '#a87a0c' }).prism(8, 0.8, 0.9, 1.25, WHITE, { x: 0.15, y: -0.1, side: '#ff6a3a', inset: 1.25 })
+      .prism(4, 0.3, 1.2, 1.9, '#ff4b3e').done();
     m.sam = pad().box(0, -0.1, 1.5, 1.7, 0.1, 0.5, '#e8443a', { side: '#8e1d1b' })
       .box(0.42, 0, 0.42, 1.7, 0.5, 1.1, WHITE, { side: '#c9b9a6' }).box(-0.42, 0, 0.42, 1.7, 0.5, 1.1, WHITE, { side: '#c9b9a6' }).done();
     m.depot = pad().prism(8, 0.62, 0.1, 1.1, '#ffd23f', { x: 0.55, y: 0.45, side: '#a87a0c' })
@@ -178,6 +184,24 @@ Z.models = (() => {
       .prism(8, 1.9, 1.2, 2.0, '#ff4b3e', { side: '#ffd23f' })
       .prism(4, 0.9, 1.9, 2.5, WHITE).done();
     m.arm = builder().prism(6, 1.5, 0, 0.9, '#ffc21a', { side: '#8d6206' }).prism(6, 0.8, 0.8, 1.2, DARK).done();
+    // Hydra: three craft held together by clamps. Each shows what it fires.
+    const VIOLET = '#a24bff', PLUM = '#43157d';
+    m.hydraLaser = builder()
+      .wings([[0.5, 1.4], [2.0, -0.7], [2.0, -1.8], [0.5, -1.4]], 0, 0.5, VIOLET, { side: PLUM, inset: 0.9 })
+      .spine([[3.4, 0.35, 0.4], [1.8, 0.85, 1.0], [-1.6, 0.85, 1.0], [-2.7, 0.3, 0.4]], '#c48aff', 0, 0.2, '#7a2fd6')
+      .prism(8, 0.75, 0.9, 1.5, '#ff2f8a', { y: 1.2, side: '#8a1048' }).prism(8, 0.4, 1.4, 1.75, WHITE, { y: 1.2 }).done();
+    m.hydraMissile = builder()
+      .wings([[0.5, 1.5], [2.1, 0.6], [2.1, -1.5], [0.5, -1.7]], 0, 0.5, VIOLET, { side: PLUM, inset: 0.9 })
+      .spine([[2.2, 0.3, 0.4], [1.2, 0.75, 1.0], [-1.6, 0.75, 1.0], [-2.4, 0.3, 0.4]], '#c48aff', 0, 0.2, '#7a2fd6')
+      .box(1.45, 0.1, 0.8, 2.3, 0.4, 0.95, WHITE, { side: '#b7a3cf' }).box(-1.45, 0.1, 0.8, 2.3, 0.4, 0.95, WHITE, { side: '#b7a3cf' })
+      .prism(6, 0.28, 0.9, 1.15, '#ff4b3e', { x: 1.45, y: 0.6 }).prism(6, 0.28, 0.9, 1.15, '#ff4b3e', { x: -1.45, y: 0.6 })
+      .prism(6, 0.28, 0.9, 1.15, '#ff4b3e', { x: 1.45, y: -0.4 }).prism(6, 0.28, 0.9, 1.15, '#ff4b3e', { x: -1.45, y: -0.4 }).done();
+    m.hydraFan = builder()
+      .wings([[0.5, 1.2], [2.2, 1.0], [2.0, -0.9], [0.5, -1.8]], 0, 0.5, VIOLET, { side: PLUM, inset: 0.9 })
+      .box(0, 1.7, 0.4, 1.9, 0.3, 0.75, DARK).box(0.8, 1.4, 0.4, 1.7, 0.3, 0.75, DARK).box(-0.8, 1.4, 0.4, 1.7, 0.3, 0.75, DARK)
+      .spine([[1.6, 0.6, 0.6], [0.8, 0.95, 1.0], [-1.6, 0.8, 1.0], [-2.4, 0.3, 0.4]], '#c48aff', 0, 0.2, '#7a2fd6')
+      .prism(6, 0.62, 0.9, 1.4, '#ffd23f', { side: '#a06f08' }).done();
+    m.hydraClamp = builder().box(0, 0, 1.3, 1.7, -0.1, 0.35, DARK, { side: STEEL }).box(0, 0.35, 1.3, 0.35, 0.35, 0.5, '#ffd23f').box(0, -0.35, 1.3, 0.35, 0.35, 0.5, '#ffd23f').done();
     m.zenith = builder()
       .wings([[0.4, 3.2], [2.6, 1.4], [8.2, -2.6], [7.6, -3.6], [2.4, -1.4], [0.4, -2.0]], 0, 0.7, '#ff3d7f', { side: '#7a1238', inset: 0.88 })
       .wings([[2.2, 1.0], [3.4, 0.1], [3.4, -1.4], [2.2, -1.0]], 0.6, 1.2, WHITE, { side: '#c98ba0' })

@@ -26,7 +26,7 @@ Z.game = (() => {
     WIDE = FW / 12;
     const armor = 100 + up('armor') * 25, shield = 40 + up('shield') * 20;
     S = {
-      level, index, hooks, tier: index, up,
+      level, index, hooks, tier: level.tier, up,
       terrain: Z.makeTerrain(level),
       queue: populate(level),
       time: 0, dist: 0, phase: 'fly', phaseTime: 0, boss: null,
@@ -43,7 +43,7 @@ Z.game = (() => {
     // Pick spots for ground targets now, so landing pads can be drawn under the fixed
     // ones. Tanks go last, to keep clear of the pads.
     for (const tank of [false, true]) for (const s of S.queue) {
-      if (Z.ENEMIES[s.type].ground && (s.type === 'tank') === tank) s.spot = S.terrain.reserve(s.x, s.Y, tank);
+      if (Z.ENEMIES[s.type].ground && !!Z.ENEMIES[s.type].tracks === tank) s.spot = S.terrain.reserve(s.x, s.Y, tank);
     }
     hooks.banner(level.name, level.target.label);
     return S;
@@ -62,7 +62,7 @@ Z.game = (() => {
     });
     return out;
   }
-  const PAIRED = ['dart', 'viper', 'wasp', 'mine', 'turret', 'tank', 'sam', 'flak'];
+  const PAIRED = ['dart', 'viper', 'wasp', 'mine', 'turret', 'tank', 'lasertank', 'sam', 'flak'];
 
   // ==== Escort drones =======================================================
   // Bought weapons fly alongside as drones. `slot` is the place each one keeps,
@@ -381,9 +381,10 @@ Z.game = (() => {
   function burst(x, y, n, speed, offset = 0) {
     for (let i = 0; i < n; i++) shoot(x, y, offset + i / n * TAU, speed);
   }
-  // A beam shows a harmless warning line first, then burns along it.
-  function beam(e, dx, dy, angle, { warn = 0.9, life = 0.8, width = 0.9, spin = 0 } = {}) {
-    S.beams.push({ e, dx, dy, angle, warn, life, width, spin, t: 0 });
+  // A beam shows a harmless warning line first, then burns along it. With "rock", it stops
+  // at the first block in the way.
+  function beam(e, dx, dy, angle, { warn = 0.9, life = 0.8, width = 0.9, spin = 0, rock = false } = {}) {
+    S.beams.push({ e, dx, dy, angle, warn, life, width, spin, rock, t: 0 });
     sfx('charge');
   }
 
@@ -396,6 +397,15 @@ Z.game = (() => {
       e.vy -= 9 * dt;
       e.y += e.vy * dt;
     }
+  }
+
+  // Tracked enemies go back and forth over ground they can drive on.
+  function drive(e, dt) {
+    e.dir = e.dir || (e.seed > Math.PI ? 1 : -1);
+    const T = S.terrain, free = dir => T.drivable(e.wx, e.wy, e.wx + dir * 2) && T.exposed(e.wx + dir * 0.8, e.wy);
+    if (free(e.dir)) e.wx += e.dir * 2 * dt; else if (every(e, 'turn', 0.6, dt, 0) && free(-e.dir)) e.dir = -e.dir;
+    e.z = Math.max(T.floor(e.wx - 1, e.wy), T.floor(e.wx + 1, e.wy)) + 0.5; // ride up over ramps
+    e.yaw = -e.dir * Math.PI / 2;
   }
 
   const BRAINS = {
@@ -436,7 +446,7 @@ Z.game = (() => {
     // Gunship: spread fans.
     hornet(e, dt) {
       hover(e, dt, 10, 3.5, 11);
-      if (e.t < 11 && every(e, 'fan', 1.9, dt, 1.4)) fan(e.x, e.y - 1.3, aim(e), 5 + S.tier, 0.2, 8.5);
+      if (e.t < 11 && every(e, 'fan', 1.9, dt, 1.4)) fan(e.x, e.y - 1.3, aim(e), 5 + Math.floor(S.tier), 0.2, 8.5);
     },
     // Lines up above you, warns, then fires a beam straight down.
     lancer(e, dt) {
@@ -512,14 +522,18 @@ Z.game = (() => {
     },
     // Rolls back and forth over open ground, firing single heavy shots.
     tank(e, dt) {
-      e.dir = e.dir || (e.seed > Math.PI ? 1 : -1);
-      const T = S.terrain, free = dir => T.drivable(e.wx, e.wy, e.wx + dir * 2) && T.exposed(e.wx + dir * 0.8, e.wy);
-      if (free(e.dir)) e.wx += e.dir * 2 * dt; else if (every(e, 'turn', 0.6, dt, 0) && free(-e.dir)) e.dir = -e.dir;
-      e.z = Math.max(T.floor(e.wx - 1, e.wy), T.floor(e.wx + 1, e.wy)) + 0.5; // ride up over ramps
-      e.yaw = -e.dir * Math.PI / 2;
+      drive(e, dt);
       const a = aim(e);
       e.yaw2 = a - Math.PI / 2;
       if (onScreen(e) && e.y > S.player.y + 2 && every(e, 'gun', 3, dt, 1.2)) shoot(e.x + Math.cos(a) * 1.4, e.y + Math.sin(a) * 1.4, a, 8, 0.52);
+    },
+    // Stops, marks a line to where you are, then burns along it.
+    lasertank(e, dt) {
+      if (S.beams.some(b => b.e === e)) return;
+      drive(e, dt);
+      const a = aim(e);
+      e.yaw2 = a - Math.PI / 2;
+      if (onScreen(e) && e.y > S.player.y + 3 && every(e, 'beam', 2.4, dt, 0.7)) beam(e, Math.cos(a) * 2, Math.sin(a) * 2, a, { warn: 1, life: 0.6, width: 0.8, rock: true });
     },
     // Missile launcher: swings round, then lets one seeker go.
     sam(e, dt) {
@@ -527,6 +541,7 @@ Z.game = (() => {
       if (onScreen(e) && e.y > S.player.y + 3 && every(e, 'missile', 3.8, dt, 1.1)) { spawn('missile', e.x, e.y, { a: aim(e) }); e.flash = 0.8; sfx('missile'); }
     },
     depot() {},
+    relay() {},
     generator(e, dt) { e.yaw += dt; },
 
     // ---- Bosses
@@ -585,6 +600,41 @@ Z.game = (() => {
         S.shells.push({ x0: e.x, y0: e.y, x: S.player.x, y: S.player.y, t: 0, life: 1.25 });
       }
     },
+    // Three craft clamped together. They take turns, then split up and all fight at once.
+    hydra(e, dt) {
+      if (!bossEntry(e, dt, 9)) return;
+      if (e.hp <= e.maxHp * e.info.splits) { split(e); return; }
+      const strain = clamp(1 - (e.hp / e.maxHp - e.info.splits) / 0.2, 0, 1);
+      if (Math.random() < dt * 22 * strain) spark(e.x + (Math.random() < 0.5 ? -2.1 : 2.1), e.y + rand(-0.6, 1), 1, FIRE, 6, 0.32, 0.4);
+      if (!S.beams.some(b => b.e === e)) e.sway = (e.sway || 0) + dt;
+      e.x = Math.sin((e.sway || 0) * 0.55) * 4 * WIDE;
+      e.y = 9 + Math.sin(e.fight * 0.9) * 0.5;
+      const turn = e.fight % 10.5;
+      if (turn < 3.5) { if (every(e, 'fan', 0.95, dt, 0.4)) fan(e.x + 4.2, e.y - 2.4, Math.atan2(S.player.y - e.y, S.player.x - e.x - 4.2), 5, 0.2, 9); }
+      else if (turn < 7) {
+        if (every(e, 'missile', 1.7, dt, 0.2)) { for (const s of [-1, 1]) spawn('missile', e.x - 4.2 + s * 1.4, e.y - 1, { a: DOWN + s * 0.5 }); sfx('missile'); }
+        if (every(e, 'ring', 1.7, dt, 0.9)) burst(e.x, e.y, 14, 6.5, e.fight);
+      } else if (turn < 9 && every(e, 'beam', 1.95, dt, 0.1)) beam(e, 0, -4, Math.atan2(S.player.y - e.y + 4, S.player.x - e.x), { warn: 1, life: 0.8, width: 1.2 });
+    },
+    // The heads. Each one lost makes the others faster.
+    hydraLaser(e, dt) {
+      e.fight += dt;
+      const haste = 1 + 0.3 * headsDown();
+      if (!S.beams.some(b => b.e === e)) e.x += clamp(S.player.x - e.x, -6 * dt, 6 * dt);
+      e.y += (12 - e.y) * Math.min(1, dt * 1.6);
+      if (every(e, 'beam', 3, dt * haste, 1.4)) beam(e, 0, -3.4, DOWN, { warn: 0.9, life: 0.8, width: 1.2 });
+      if (headsDown() > 1 && every(e, 'ring', 1.8, dt, 1)) burst(e.x, e.y, 14, 6.8, e.fight);
+    },
+    hydraMissile(e, dt) {
+      patrol(e, dt, -1, 5.5);
+      if (every(e, 'missile', 3.4, dt * (1 + 0.3 * headsDown()), 1.6)) { for (const s of [-1, 1]) spawn('missile', e.x + s * 1.4, e.y - 1, { a: DOWN + s * 0.6 }); sfx('missile'); }
+      if (headsDown() > 1 && every(e, 'fan', 1.5, dt, 1)) fan(e.x, e.y - 2, aim(e), 5, 0.2, 9);
+    },
+    hydraFan(e, dt) {
+      patrol(e, dt, 1, 8.5);
+      if (every(e, 'fan', 1.8, dt * (1 + 0.3 * headsDown()), 1.2)) fan(e.x, e.y - 2.6, aim(e), 5, 0.18, 9.5);
+      if (headsDown() > 1 && every(e, 'ring', 2, dt, 1)) burst(e.x, e.y, 14, 6.8, e.fight);
+    },
     zenith(e, dt) {
       if (!bossEntry(e, dt, 9)) return;
       const phase = e.hp > e.maxHp * 0.66 ? 0 : e.hp > e.maxHp * 0.33 ? 1 : 2;
@@ -623,6 +673,38 @@ Z.game = (() => {
       }
     },
   };
+
+  // Where Hydra's pieces sit while they are joined, as [model, x, y].
+  const HYDRA = [['hydraClamp', -2.1, 0.3], ['hydraClamp', 2.1, 0.3], ['hydraMissile', -4.2, 0.4], ['hydraFan', 4.2, 0.4], ['hydraLaser', 0, -0.8]];
+  const headsDown = () => 3 - S.enemies.filter(e => e.info.head && !e.gone).length;
+  // Wide sweeps: side is which way it goes first.
+  function patrol(e, dt, side, y) {
+    e.fight += dt;
+    const tx = side * Math.cos(e.fight * 0.6) * 7.5 * WIDE, k = Math.min(1, dt * 1.6), vx = (tx - e.x) * k / dt;
+    e.x += vx * dt;
+    e.y += (y + Math.sin(e.fight * 1.1) * 1.2 - e.y) * k;
+    e.roll = clamp(vx * 0.04, -0.4, 0.4);
+  }
+  function split(e) {
+    e.gone = true;
+    S.shots.length = 0;
+    S.beams = S.beams.filter(b => b.e !== e);
+    earn(e.info.value);
+    for (const [mesh, dx, dy] of HYDRA) {
+      const x = e.x + dx, y = e.y + dy;
+      if (Z.ENEMIES[mesh]) { spawn(mesh, x, y, { fight: 0, hp: e.maxHp * e.info.splits / 3 }); continue; }
+      const side = Math.sign(dx);
+      S.debris.push({ mesh, x, y, z: 0, vx: side * 1.5, vy: 1, vz: 0, yaw: e.yaw, roll: 0, pitch: 0, side, t: 0 });
+      explode(x, y, 2);
+    }
+    S.shake = 1;
+    S.hooks.banner('Hydra has split', 'Destroy all three');
+  }
+  // The models that make up an enemy, and where each one is.
+  function bodies(e) {
+    if (e.type === 'hydra') return HYDRA.map(([mesh, dx, dy]) => ({ mesh, x: e.x + dx, y: e.y + dy, z: 0 }));
+    return [{ mesh: e.look || e.type, x: e.x, y: e.y, z: 0 }, ...(e.tips || []).map(tip => tipPlace(e, tip.side))]; // tips are still hanging on
+  }
 
   // Where an outer wing of Zenith is. side: -1 is the left of the screen. The model
   // faces down the screen, so its own left and right are the other way round.
@@ -673,6 +755,7 @@ Z.game = (() => {
     if (e.gone || (S.phase === 'dead' && e.info.boss)) return; // no posthumous wins
     if (e.locked) { if (!fromBomb) sfx('ping'); return; }
     e.hp -= amount;
+    if (e.info.splits) e.hp = Math.max(e.hp, e.maxHp * e.info.splits); // it always splits first
     e.flash = Math.max(e.flash, e.info.boss ? 0.3 : 0.6);
     if (e.hp <= 0) kill(e);
   }
@@ -680,6 +763,14 @@ Z.game = (() => {
   function kill(e) {
     e.gone = true;
     const { info } = e;
+    if (info.head && headsDown() < 3) { // the others fight on
+      S.beams = S.beams.filter(b => b.e !== e);
+      earn(info.value);
+      explode(e.x, e.y, 3);
+      S.shake = 1;
+      S.hooks.banner(headsDown() === 1 ? 'Two heads left' : 'One head left', '');
+      return;
+    }
     if (info.boss) {
       S.phase = 'won';
       S.phaseTime = 0;
@@ -791,6 +882,7 @@ Z.game = (() => {
         S.phase = 'boss';
         S.boss = spawn(S.level.boss, 0, view.top + 8);
         if (S.level.boss === 'leviathan') for (let i = 0; i < 4; i++) spawn('arm', 0, 40, { parent: S.boss, slot: i });
+        S.bossHp = S.enemies.reduce((sum, e) => sum + (e.info.boss || e.type === 'arm' ? e.maxHp : 0), 0);
         S.hooks.banner('Warning', S.boss.info.boss + ' approaching');
         Z.sound.music(S.level.root, true);
         sfx('warning');
@@ -882,11 +974,14 @@ Z.game = (() => {
       if (b.e.gone || b.t > b.warn + b.life) { b.gone = true; continue; }
       b.x = b.e.x + b.dx;
       b.y = b.e.y + b.dy;
+      b.len = 60;
+      if (b.rock) for (b.len = 0.5; b.len < 60 && !S.terrain.hit(b.x + Math.cos(b.angle) * b.len, b.y + Math.sin(b.angle) * b.len + S.dist);) b.len += 0.5;
       if (b.t < b.warn) continue;
       if (before < b.warn) { sfx('beam'); S.shake = Math.min(1, S.shake + 0.3); }
       b.angle += b.spin * dt;
       const ux = Math.cos(b.angle), uy = Math.sin(b.angle), rx = p.x - b.x, ry = p.y - b.y;
-      if (rx * ux + ry * uy > 0 && Math.abs(rx * uy - ry * ux) < b.width / 2 + 0.4) hurt(pain * 1.7);
+      if (b.len < 60) spark(b.x + ux * b.len, b.y + uy * b.len, 1, HOT, 7, 0.25, 0.25);
+      if (rx * ux + ry * uy > 0 && rx * ux + ry * uy < b.len && Math.abs(rx * uy - ry * ux) < b.width / 2 + 0.4) hurt(pain * 1.7);
     }
 
     updatePickups(dt);
@@ -972,26 +1067,21 @@ Z.game = (() => {
 
     const alive = S.phase !== 'dead';
     // Shadows and ground targets share depth with the terrain, so walls hide them.
-    for (const e of S.enemies) if (!e.info.ground) shadow(M[e.look || e.type], e.x, e.y, e.yaw, e.roll, e.scale);
+    for (const e of S.enemies) if (!e.info.ground) for (const b of bodies(e)) shadow(M[b.mesh], b.x, b.y, e.yaw, e.roll, e.scale);
     for (const d of S.debris) shadow(M[d.mesh], ...seen(d), d.yaw, d.roll, 1, Math.max(0, 1 + d.z / 10));
     if (alive) shadow(M.player, p.x, p.y, 0, p.roll, bodyScale(p), 1 - 0.72 * p.depth);
     Z.gl.fog([0, 0, 0], 0);
     for (const e of S.enemies) {
       if (!e.info.ground) continue;
       solid(M[e.type], e.wx, e.wy - S.dist, e.z, e.yaw, 0, e.scale, e.flash);
-      if (e.type === 'turret' || e.type === 'tank') Z.gl.draw(M.barrels, Z.gl.matrix(e.wx, e.wy - S.dist, e.z + (e.type === 'tank' ? 0.2 : 0), e.yaw2 || 0, 0, e.scale), [1, 1, 1, e.flash]);
+      if (e.type === 'turret' || e.info.tracks) Z.gl.draw(e.type === 'lasertank' ? M.emitter : M.barrels, Z.gl.matrix(e.wx, e.wy - S.dist, e.z + (e.info.tracks ? 0.2 : 0), e.yaw2 || 0, 0, e.scale), [1, 1, 1, e.flash]);
     }
 
     // From here on everything is at flight height and drawn over the terrain.
     Z.gl.overhead(eyeX, eyeY);
     for (const d of S.debris) solid(M[d.mesh], d.x, d.y, d.z, d.yaw, d.roll, 1, 0, d.pitch);
     for (const e of S.enemies) {
-      if (e.info.ground) continue;
-      solid(M[e.look || e.type], e.x, e.y, 0, e.yaw, e.roll, e.scale, e.flash);
-      for (const { side } of e.tips || []) { // still hanging on
-        const tip = tipPlace(e, side);
-        solid(M[tip.mesh], tip.x, tip.y, tip.z, e.yaw, e.roll, e.scale, e.flash);
-      }
+      if (!e.info.ground) for (const b of bodies(e)) solid(M[b.mesh], b.x, b.y, b.z, e.yaw, e.roll, e.scale, e.flash);
     }
     const blink = p.safe > 0 && S.time > 1.5 && S.phase !== 'won' && Math.sin(S.time * 40) > 0.2;
     if (alive) {
@@ -1122,7 +1212,7 @@ Z.game = (() => {
 
     for (const b of S.beams) {
       if (b.x === undefined) continue;
-      const len = 60, cx = b.x + Math.cos(b.angle) * len / 2, cy = b.y + Math.sin(b.angle) * len / 2;
+      const len = b.len, cx = b.x + Math.cos(b.angle) * len / 2, cy = b.y + Math.sin(b.angle) * len / 2;
       if (b.t < b.warn) {
         const k = b.t / b.warn;
         bar(NORMAL, cx, cy, len, b.width * (1 - k * 0.6), b.angle, HOT, 0.16);

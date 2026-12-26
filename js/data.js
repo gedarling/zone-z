@@ -1,4 +1,4 @@
-// Tuning lives here: weapons, shop prices, enemy stats and the three zones.
+// Tuning lives here: weapons, shop prices, enemy stats and the zones.
 'use strict';
 
 // ---- Upgrade trees ---------------------------------------------------------
@@ -100,13 +100,21 @@ Z.ENEMIES = {
   mine: { hp: 14, r: 0.8, value: 15, drop: 0.02 },
   turret: { hp: 32, r: 1.25, value: 70, drop: 0.12, ground: true },
   flak: { hp: 55, r: 1.25, value: 100, drop: 0.18, ground: true },
-  tank: { hp: 38, r: 1.2, value: 80, drop: 0.12, ground: true },
+  tank: { hp: 38, r: 1.2, value: 80, drop: 0.12, ground: true, tracks: true },
   sam: { hp: 60, r: 1.3, value: 130, drop: 0.2, ground: true },
+  // Tracked enemies drive about. The laser tank stops, marks a line, then burns along it.
+  lasertank: { hp: 60, r: 1.3, value: 140, drop: 0.2, ground: true, tracks: true },
+  relay: { hp: 60, r: 1.4, value: 120, drop: 0.12, ground: true, salvage: 4 },
   depot: { hp: 45, r: 1.4, value: 100, drop: 0.1, ground: true, salvage: 3 },
   generator: { hp: 80, r: 1.4, value: 140, drop: 0.15, ground: true, salvage: 4 },
   anvil: { hp: 2700, r: 2, value: 1500, boss: 'Anvil', circles: [[0, 1.5, 1.5], [0, -1.5, 1.5], [-3, -0.4, 1.2], [3, -0.4, 1.2], [-5.4, -0.8, 1.2], [5.4, -0.8, 1.2]] },
   leviathan: { hp: 3800, r: 3.4, value: 2500, boss: 'Leviathan' },
   arm: { hp: 560, r: 1.5, value: 250, drop: 0.35 },
+  // Splits into its three heads at half health. They share what is left.
+  hydra: { hp: 7200, r: 2, value: 800, boss: 'Hydra', splits: 0.5, circles: [[0, 2.6, 1.3], [0, 0, 1.7], [-4.2, -0.4, 2], [4.2, -0.4, 2]] },
+  hydraLaser: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true, circles: [[0, 1.6, 1.3], [0, -0.8, 1.7]] },
+  hydraMissile: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true },
+  hydraFan: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true },
   zenith: { hp: 11000, r: 2, value: 4000, boss: 'Zenith', circles: [[0, 2, 1.4], [0, -0.8, 1.6], [-3, -0.6, 1.3], [3, -0.6, 1.3], [-5.6, -2.2, 1.2], [5.6, -2.2, 1.2]] },
 };
 
@@ -125,10 +133,11 @@ function script() {
   return api;
 }
 
+// tier sets how tough enemies are, how fast bullets fly and how much they hurt.
 Z.LEVELS = [
   // ==========================================================================
   {
-    name: 'Redrock Reach', theme: 'canyon', seed: 3, scroll: 9, length: 900, root: 45, boss: 'anvil',
+    name: 'Redrock Reach', theme: 'canyon', tier: 0, seed: 3, scroll: 9, length: 900, root: 45, boss: 'anvil',
     brief: 'Fuel depots line the canyon floor. Burn them, then deal with the bomber they feed.',
     target: { kind: 'depot', need: 6, label: 'Destroy 6 fuel depots', reward: 1200 },
     reward: 2000,
@@ -185,7 +194,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Glacier Line', theme: 'floes', seed: 8, scroll: 9.5, length: 1020, root: 43, boss: 'leviathan',
+    name: 'Glacier Line', theme: 'floes', tier: 1, seed: 8, scroll: 9.5, length: 1020, root: 43, boss: 'leviathan',
     brief: 'Supply planes are crossing the ice. Bring them down before they slip past you.',
     target: { kind: 'transport', need: 4, label: 'Shoot down 4 supply planes', reward: 2000 },
     reward: 3500,
@@ -246,7 +255,75 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Zone Z', theme: 'fortress', seed: 14, scroll: 10, length: 1200, root: 41, boss: 'zenith',
+    name: 'Emerald Basin', theme: 'jungle', tier: 1.5, seed: 5, scroll: 9.75, length: 1110, root: 42, boss: 'hydra',
+    brief: "Relay masts under the canopy guide the fortress's guns. Cut them off, and watch for laser tanks.",
+    target: { kind: 'relay', need: 5, label: 'Destroy 5 relay masts', reward: 2500 },
+    reward: 4700,
+    palette: {
+      clear: '#0f1f1a', fog: '#12261f', line: '#1b2420',
+      top: ['#b3b8b0', '#bec3bb', '#a8ada5'], ground: ['#535e52', '#5a6559', '#4c574b'],
+      wall: ['#a4d63c', '#3f9440', '#164a2c'], rim: '#f7ffdc', accent: ['#4a6b3f', '#446439'], raised: ['#7d8460', '#858c68'], water: ['#1f5560', '#245d68'],
+      leaf: ['#2f7a3a', '#48a043', '#7cc64a'],
+    },
+    land: [[0, 0.15], [90, 0.45], [250, 0.5], [285, 0.95], [440, 0.9], [475, 0.3], [560, 0.6], [740, 0.55], [775, 1], [925, 1], [960, 0.45], [1050, 0.6], [1085, 0]],
+    script: script()
+      .stream(25, 'viper', -4, 5, 4, { amp: 5 }).line(40, 'dart', [-9, 9])
+      .one(62, 'relay', 6)
+      .one(70, 'hornet', 0, { gift: 'power' })
+      .line(98, 'wasp', [-8, -3, 3, 8])
+      .one(118, 'lasertank', -3)
+      // undergrowth
+      .one(138, 'turret', 5).one(150, 'relay', -7)
+      .stream(158, 'dart', 8, 5, 4, { turn: -1 })
+      .one(186, 'lancer', 0)
+      .one(196, 'mine', -5).one(208, 'mine', 4)
+      .one(216, 'lasertank', 5).one(228, 'flak', -4)
+      .stream(236, 'viper', 0, 6, 4, { amp: 6 })
+      .one(262, 'hammer', 4, { gift: 'repair' })
+      // first gorge
+      .one(300, 'turret', -4).one(322, 'relay', 4)
+      .line(335, 'wasp', [-4, 0, 4])
+      .one(356, 'flak', 3)
+      .stream(366, 'viper', 2, 5, 4, { amp: 2.5 })
+      .one(400, 'turret', 5).one(418, 'relay', -4)
+      .one(430, 'hornet', 0, { gift: 'shield' })
+      // clearing
+      .one(480, 'pinwheel', 0, { gift: 'drones' })
+      .one(492, 'lasertank', -6).one(500, 'lasertank', 6)
+      .stream(506, 'dart', -9, 5, 4, { turn: 1 }).stream(514, 'dart', 9, 5, 4, { turn: -1 })
+      .one(540, 'relay', 0)
+      .one(548, 'lancer', -5).one(548, 'hornet', 5)
+      // ruins
+      .line(585, 'dart', [-8, -3, 3, 8])
+      .one(598, 'mine', 0).one(616, 'mine', -5).one(636, 'mine', 5)
+      .one(606, 'flak', 5).one(626, 'relay', -6)
+      .one(640, 'hammer', 0, { gift: 'power' })
+      .stream(660, 'viper', 0, 6, 4, { amp: 7 })
+      .one(676, 'lasertank', 0)
+      .line(700, 'wasp', [-9, -5, 5, 9])
+      .one(712, 'turret', -5).one(722, 'relay', 6)
+      .one(738, 'lancer', 5).one(738, 'hornet', -5, { gift: 'repair' })
+      // second gorge
+      .one(790, 'turret', 4)
+      .stream(798, 'viper', -1, 5, 4, { amp: 2.5 })
+      .one(820, 'flak', -4).one(842, 'relay', 3)
+      .line(856, 'wasp', [-3, 1, 5])
+      .one(872, 'lasertank', -3)
+      .one(900, 'hornet', 0, { gift: 'bomb' })
+      // last stretch
+      .one(950, 'pinwheel', -5).one(950, 'hammer', 5, { gift: 'shield' })
+      .stream(975, 'dart', -8, 5, 3, { turn: 1 }).stream(983, 'dart', 8, 5, 3, { turn: -1 })
+      .one(1000, 'relay', -3).one(1010, 'lasertank', 4)
+      .line(1025, 'wasp', [-7, 0, 7])
+      .one(1052, 'hornet', -6, { gift: 'repair' }).one(1052, 'lancer', 6, { gift: 'power' })
+      // ground forces
+      .stream(82, 'tank', 4, 3, 4).one(172, 'sam', 3).stream(270, 'tank', -5, 3, 4).one(345, 'sam', -3).stream(450, 'tank', 3, 4, 4)
+      .one(570, 'sam', 0).stream(650, 'tank', 5, 3, 4).one(755, 'sam', -5).stream(808, 'tank', 0, 3, 4).one(890, 'sam', 3).stream(935, 'tank', -4, 4, 4).one(1030, 'sam', 0)
+      .list,
+  },
+  // ==========================================================================
+  {
+    name: 'Zone Z', theme: 'fortress', tier: 2, seed: 14, scroll: 10, length: 1200, root: 41, boss: 'zenith',
     brief: 'The fortress itself. Its generators sit in the trench. Knock them out on the way in.',
     target: { kind: 'generator', need: 6, label: 'Destroy 6 generators', reward: 3000 },
     reward: 6000,
@@ -309,9 +386,9 @@ Z.LEVELS = [
       .one(1140, 'hornet', 0, { gift: 'shield' })
       .one(1158, 'hornet', 0, { gift: 'repair' })
       // ground forces
-      .stream(75, 'tank', 0, 4, 4).one(140, 'sam', 5).stream(195, 'tank', -4, 3, 4).one(292, 'sam', 0).stream(330, 'tank', 5, 4, 4)
-      .one(430, 'sam', 0).stream(545, 'tank', -5, 4, 4).one(610, 'sam', -5).one(612, 'sam', 5).stream(690, 'tank', 0, 3, 4).one(765, 'sam', -3)
-      .stream(880, 'tank', 4, 4, 4).one(985, 'sam', -5).stream(1055, 'tank', 0, 3, 4).one(1125, 'sam', 3)
+      .stream(75, 'tank', 0, 4, 4).one(140, 'sam', 5).stream(195, 'tank', -4, 3, 4).one(292, 'sam', 0).stream(330, 'tank', 5, 3, 4).one(350, 'lasertank', -4)
+      .one(430, 'sam', 0).stream(545, 'tank', -5, 3, 4).one(566, 'lasertank', 3).one(610, 'sam', -5).one(612, 'sam', 5).stream(690, 'tank', 0, 3, 4).one(765, 'sam', -3)
+      .stream(880, 'tank', 4, 3, 4).one(905, 'lasertank', -4).one(985, 'sam', -5).stream(1055, 'tank', 0, 2, 4).one(1066, 'lasertank', 2).one(1125, 'sam', 3)
       .list,
   },
 ];

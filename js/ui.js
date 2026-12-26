@@ -4,13 +4,14 @@
 Z.save = (() => {
   const KEY = 'zone-z-save';
   // upgrades: level of each step. picks: the chosen side of each fork.
-  const fresh = () => ({ version: 2, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, sound: true, autofire: true });
+  const fresh = () => ({ version: 3, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, sound: true, autofire: true });
   let data = fresh();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
     if (saved && typeof saved === 'object') {
       const whole = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
       if (!saved.version && saved.upgrades) convert(saved, whole);
+      if (!(saved.version >= 3)) makeRoom(saved);
       data.credits = whole(saved.credits, 9999999);
       data.unlocked = Math.max(1, whole(saved.unlocked, Z.LEVELS.length));
       for (const u of Z.UPGRADES) {
@@ -22,6 +23,11 @@ Z.save = (() => {
       data.autofire = saved.autofire !== false;
     }
   } catch { /* no save, or storage is blocked: play without one */ }
+  // Emerald Basin was added in front of Zone Z, which moved from third to fourth.
+  function makeRoom(old) {
+    if (Number(old.unlocked) >= 3) old.unlocked = 4;
+    if (old.earned && typeof old.earned === 'object') old.earned = Object.fromEntries(Object.entries(old.earned).map(([k, v]) => [k.replace(/^2/, '3'), v]));
+  }
   // The first version sold gun and missile drones separately. Keep the better pair
   // and pay back what the other one cost.
   function convert(old, whole) {
@@ -252,7 +258,7 @@ Z.ui = (() => {
     set('shield', Math.min(1, Math.round(p.shield / p.maxShield * 100) / 100), width('shield'));
     set('armor', Math.round(p.armor / p.maxArmor * 100) / 100, v => { width('armor')(v); document.querySelector('.armor').classList.toggle('low', v < 0.3); });
     set('credits', S.credits, v => { $('credits').textContent = money(v); });
-    const T = S.level.target, noun = { depot: 'Depots', transport: 'Supply planes', generator: 'Generators' }[T.kind];
+    const T = S.level.target, noun = { depot: 'Depots', transport: 'Supply planes', relay: 'Relays', generator: 'Generators' }[T.kind];
     set('target', `${noun} ${Math.min(S.targets, T.need)} of ${T.need}`, v => { $('target').textContent = v; });
     set('bombs', p.bombs, v => {
       $('bombs').textContent = v;
@@ -277,9 +283,8 @@ Z.ui = (() => {
     const boss = S.phase === 'boss' && S.boss;
     set('boss', boss ? S.boss.info.boss : '', v => { $('bossbar').hidden = !v; $('bossname').textContent = v; });
     if (boss) {
-      const parts = S.enemies.filter(e => e === S.boss || e.type === 'arm');
-      const full = S.boss.maxHp + (S.boss.type === 'leviathan' ? 4 * Z.ENEMIES.arm.hp : 0);
-      set('bosshp', Math.max(0, Math.round(parts.reduce((s, e) => s + e.hp, 0) / full * 200) / 200), width('bosshp'));
+      const parts = S.enemies.filter(e => e.info.boss || e.type === 'arm');
+      set('bosshp', Math.max(0, Math.round(parts.reduce((s, e) => s + e.hp, 0) / S.bossHp * 200) / 200), width('bosshp'));
     }
   }
 

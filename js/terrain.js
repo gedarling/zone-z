@@ -23,6 +23,8 @@ Z.THEMES = {
   canyon: { grain: [10, 40], road: 17, river: true, benches: true },
   // Ice floes and scattered bergs on open sea.
   floes: { grain: [9, 10], sea: true },
+  // Thick trees and old ruins along a river, with stone causeways over it.
+  jungle: { grain: [12, 17], road: 23, river: true, benches: true, trees: true },
   // Bunkers, canals and a runway, the same on both sides.
   fortress: { mirror: true },
 };
@@ -251,7 +253,7 @@ Z.makeTerrain = level => {
 
   // ---- Places for things to stand or fly -----------------------------------
   // Scenery stands on some of the empty cells.
-  const prop = memo((i, j) => !isBlock(i, j) && !road(j) && !runway(i, j) && ramp(i, j) < 0 && (!wet(i, j) || !!theme.sea) && rnd(across(i), j, 22) < 0.07);
+  const prop = memo((i, j) => !isBlock(i, j) && !road(j) && !runway(i, j) && ramp(i, j) < 0 && (!wet(i, j) || !!theme.sea) && rnd(across(i), j, 22) < (theme.trees ? (noise(mid(i) / 9, mid(j) / 9, 65) > 0.52 ? 0.5 : 0.08) : 0.07));
   const pads = new Set(); // cells kept for one ground target each, with a landing pad drawn under it
   function buildable(x, Y, margin = 1.5) {
     const z = floor(x, Y);
@@ -375,11 +377,28 @@ Z.makeTerrain = level => {
     const patch = (x0, y0, x1, y1, z, c, shade) => face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], c, shade);
     const stone = Z.rgb(P.top[0]), chalk = mix(rim, earth, 0.45), hazard = mix(bright, earth, 0.15);
 
+    // Trees are stacks of leafy tiers, lighter towards the top.
+    const leaf = (P.leaf || []).map(Z.rgb);
+    function tree(x, Y, z, r) {
+      let foot = z;
+      [[1, 0.8], [0.7, 1.4], [0.36, 1.9]].forEach(([k, h], n) => { slab(ngon(x, Y, z + h * Math.min(1, r / 1.4), r * k, 6), foot, leaf[n], 1); foot = z + h * Math.min(1, r / 1.4); });
+    }
     function scenery(i, j) {
       const x = mid(i), Y = mid(j), z = heightIn(i, j, x, Y), kind = rnd(across(i), j, 24);
       if (theme.sea) { // ice peaks, on land and adrift
         pyramid(x - 0.2, Y + 0.2, z, 1.5, 1.9);
         if (kind < 0.6) pyramid(x + 1.25, Y - 1.25, z, 0.65, 0.9);
+      } else if (theme.trees) {
+        if (kind < 0.14) { // a small stepped ruin
+          slab(square(x, Y, z + 0.8, 1.7), z, stone);
+          slab(square(x, Y, z + 1.6, 1.05), z + 0.8, stone);
+          face(square(x, Y, z + 1.7, 0.45), dark);
+        } else {
+          const s = kind < 0.57 ? 1 : -1;
+          tree(x - 0.35 * s, Y + 0.3, z, 1.55);
+          tree(x + 1.25 * s, Y - 1.15, z, 0.8);
+          if (kind > 0.4) tree(x + 1.3 * s, Y + 1.3, z, 0.65);
+        }
       } else if (theme.mirror) { // silos and vents
         if (kind < 0.55) { slab(ngon(x, Y, z + 1.8, 1.6), z, stone, 1); face(ngon(x, Y, z + 1.9, 0.75), dark); } else for (const s of [-1, 1]) slab(square(x + s * 0.85, Y, z + 1, 0.6), z, stone, 1);
       } else if (kind < 0.5) { // mesas
@@ -400,6 +419,8 @@ Z.makeTerrain = level => {
           const arrow = [at(u + 0.5, 0), at(u + 1.1, 0), at(u + 0.5, 1.4 * s), at(u - 0.1, 1.4 * s)];
           face(arrow, chalk, k);
         }
+      } else if (road(j) && theme.trees) { // worn flagstones
+        for (const u of [-1, 1]) for (const v of [-1, 0, 1]) if (rnd(i * 2 + u, j * 3 + v, 25) < 0.75) patch(x + u - 0.75, Y + v * 1.2 - 0.45, x + u + 0.75, Y + v * 1.2 + 0.45, z, chalk, k * (0.62 + 0.2 * rnd(i * 2 + u, j * 3 + v, 26)));
       } else if (road(j)) {
         for (const s of [-1, 1]) patch(x - 2, Y + s * 1.7 - 0.08, x + 2, Y + s * 1.7 + 0.08, z, chalk, k * 0.8);
         patch(x - 1, Y - 0.13, x + 1, Y + 0.13, z, hazard, k);
@@ -479,7 +500,10 @@ Z.makeTerrain = level => {
           face([p, q, [q[0] + ix, q[1] + iy], [p[0] + ix, p[1] + iy]].map(v => [v[0], v[1], 0.06]), rim);
         });
         // Pyramids mark the middle of the bigger blocks.
-        if (sx > 0 && sy > 0 && rnd(i, j, 23) < 0.22 && [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]].every(([a, b]) => isBlock(i + a, j + b))) pyramid((i + 1) * CELL, (j + 1) * CELL, 0.04, 1.6, 1.1);
+        if (sx > 0 && sy > 0 && rnd(i, j, 23) < 0.22 && [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]].every(([a, b]) => isBlock(i + a, j + b))) {
+          const px = (i + 1) * CELL, py = (j + 1) * CELL;
+          if (theme.trees) { slab(square(px, py, 0.6, 1.7), 0.04, stone); slab(square(px, py, 1.1, 1), 0.6, stone); } else pyramid(px, py, 0.04, 1.6, 1.1);
+        }
       }
     }
     return Z.gl.mesh(out);
