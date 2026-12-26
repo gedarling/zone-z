@@ -36,7 +36,7 @@ Z.game = (() => {
         safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0,
         wingmen: formation(upgrades).map(newDrone),
       },
-      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [],
+      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [],
       credits: 0, luck: 0.3, shake: 0,
       spawned: 0, killed: 0, targets: 0, rockHits: 0,
     };
@@ -555,26 +555,69 @@ Z.game = (() => {
         if (e.stage !== undefined) { S.shots.length = 0; explode(e.x, e.y, 3); S.hooks.banner(['', 'Zenith is changing course', 'Zenith is breaking up'][phase], ''); }
         e.stage = phase;
         e.clock = {};
+        if (phase === 2) { // the outer wings go, one after the other, and the beams with them
+          e.look = 'zenithCore';
+          e.tips = [{ side: -1, at: e.fight + 0.15 }, { side: 1, at: e.fight + 0.6 }];
+          S.beams = S.beams.filter(b => b.e !== e);
+        }
       }
       e.x += (Math.sin(e.fight * (0.5 + phase * 0.15)) * 4 * WIDE - e.x) * Math.min(1, dt * 2);
       e.roll = Math.cos(e.fight * 0.6) * 0.14;
       if (phase === 0) {
         if (every(e, 'spiral', 0.2, dt, 0.5)) for (let i = 0; i < 4; i++) shoot(e.x, e.y, Math.sin(e.fight * 0.7) * 3 + i / 4 * TAU, 7);
-        if (every(e, 'fan', 2.4, dt, 1.5)) for (const s of [-1, 1]) fan(e.x + s * 5.5, e.y - 2.5, Math.atan2(S.player.y - e.y + 2.5, S.player.x - e.x - s * 5.5), 3, 0.14, 10);
+        if (every(e, 'fan', 2.4, dt, 1.5)) for (const s of [-1, 1]) fan(e.x + s * 5.5, e.y + 1, Math.atan2(S.player.y - e.y - 1, S.player.x - e.x - s * 5.5), 3, 0.14, 10);
       } else if (phase === 1) {
         // Curtains of fire with one gap, plus wing beams.
         if (every(e, 'wall', 2.1, dt, 0.8)) {
           const gap = clamp(S.player.x + rand(-6, 6), 4 - FW, FW - 4);
           for (let x = -FW; x <= FW; x += 1.3) if (Math.abs(x - gap) > 2.7) shoot(x, 13, DOWN, 6.5);
         }
-        if (every(e, 'beams', 5, dt, 2.5)) for (const s of [-1, 1]) beam(e, s * 5.6, -3, DOWN, { warn: 1.1, life: 1 });
+        if (every(e, 'beams', 5, dt, 2.5)) for (const s of [-1, 1]) beam(e, s * 5.5, 1.7, DOWN, { warn: 1.1, life: 1 });
+        // The joints start to give before they break.
+        const strain = 1 - (e.hp / e.maxHp - 0.33) / 0.33;
+        for (const s of [-1, 1]) if (Math.random() < dt * 14 * strain * strain) spark(e.x + s * 4.6, e.y + rand(0.2, 2), 1, FIRE, 5, 0.3, 0.4);
       } else {
+        for (const tip of e.tips) if (e.fight >= tip.at) breakOff(e, tip.side);
+        e.tips = e.tips.filter(tip => e.fight < tip.at);
+        for (const s of [-1, 1]) if (!e.tips.some(tip => tip.side === s) && Math.random() < dt * 26) spark(e.x + s * 4.5, e.y + rand(0.2, 1.9), 1, Math.random() < 0.4 ? INK : FIRE, 4, 0.42, 0.6);
         if (every(e, 'ring', 1.5, dt, 0.8)) burst(e.x, e.y, 18, 6.8, e.fight);
-        if (every(e, 'missile', 4, dt, 1.5)) { for (const s of [-1, 1]) spawn('missile', e.x + s * 5, e.y - 2, { a: DOWN + s * 0.5 }); sfx('missile'); }
+        if (every(e, 'missile', 4, dt, 1.5)) { for (const s of [-1, 1]) spawn('missile', e.x + s * 3, e.y - 0.5, { a: DOWN + s * 0.5 }); sfx('missile'); }
         if (every(e, 'fan', 1.9, dt, 1.2)) fan(e.x, e.y - 3, aim(e), 5, 0.16, 10.5);
       }
     },
   };
+
+  // Where an outer wing of Zenith is. side: -1 is the left of the screen. The model
+  // faces down the screen, so its own left and right are the other way round.
+  function tipPlace(e, side) {
+    const m = Z.gl.matrix(e.x, e.y, 0, e.yaw, e.roll, e.scale), [ox, oy] = [Z.ZENITH_TIP[0] * -side, Z.ZENITH_TIP[1]];
+    return { mesh: side < 0 ? 'zenithTipR' : 'zenithTipL', x: m[0] * ox + m[4] * oy + m[12], y: m[1] * ox + m[5] * oy + m[13], z: m[2] * ox + m[6] * oy };
+  }
+  function breakOff(e, side) {
+    const tip = tipPlace(e, side);
+    e.circles = (e.circles || e.info.circles).filter(([dx]) => -dx * side < 5); // nothing left there to hit
+    S.debris.push({ ...tip, vx: side * 3.5, vy: 1.5, vz: 0, yaw: e.yaw, roll: e.roll, pitch: 0, side, t: 0 });
+    explode(e.x + side * 4.6, e.y + 1.1, 2.2);
+    S.shake = Math.min(1.2, S.shake + 0.4);
+  }
+  // Broken pieces tumble down to the ground and are left behind.
+  const seen = d => { const k = CAM / (CAM - d.z); return [view.camX + (d.x - view.camX) * k, view.camY + (d.y - view.camY) * k]; };
+  function updateDebris(dt) {
+    for (const d of S.debris) {
+      d.t += dt;
+      d.vz -= 4.5 * dt;
+      d.vy += (-S.level.scroll - d.vy) * Math.min(1, dt * 0.9);
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      d.yaw += d.side * 1.1 * dt;
+      d.roll += d.side * 0.6 * dt;
+      d.pitch += 0.3 * dt;
+      const [x, y] = seen(d);
+      if (Math.random() < dt * 28) spark(x + rand(-1, 1), y + rand(-1, 1), 1, Math.random() < 0.5 ? INK : FIRE, 2, 0.5, 0.7);
+      if (d.z < S.terrain.GROUND + 0.8) { d.gone = true; explode(x, y, 2); }
+    }
+  }
 
   // Bosses glide in untouchable, then the fight clock starts.
   function bossEntry(e, dt, y) {
@@ -682,7 +725,8 @@ Z.game = (() => {
 
   // ==== Main update =========================================================
   function touches(e, x, y, r) {
-    if (e.info.circles) return e.info.circles.some(([dx, dy, cr]) => Math.hypot(e.x - dx - x, e.y - dy - y) < cr + r);
+    const circles = e.circles || e.info.circles;
+    if (circles) return circles.some(([dx, dy, cr]) => Math.hypot(e.x - dx - x, e.y - dy - y) < cr + r);
     return Math.hypot(e.x - x, e.y - y) < e.r + r;
   }
 
@@ -809,6 +853,7 @@ Z.game = (() => {
     }
 
     updatePickups(dt);
+    updateDebris(dt);
 
     for (const s of S.sparks) {
       s.t += dt;
@@ -827,7 +872,7 @@ Z.game = (() => {
       w.t += dt;
     }
 
-    for (const key of ['enemies', 'rounds', 'seekers', 'shots', 'shells', 'beams', 'pickups', 'sparks', 'rings']) {
+    for (const key of ['enemies', 'rounds', 'seekers', 'shots', 'shells', 'beams', 'pickups', 'sparks', 'rings', 'debris']) {
       if (S[key].some(o => o.gone)) S[key] = S[key].filter(o => !o.gone);
     }
 
@@ -890,7 +935,8 @@ Z.game = (() => {
 
     const alive = S.phase !== 'dead';
     // Shadows and ground targets share depth with the terrain, so walls hide them.
-    for (const e of S.enemies) if (!e.info.ground) shadow(M[e.type], e.x, e.y, e.yaw, e.roll, e.scale);
+    for (const e of S.enemies) if (!e.info.ground) shadow(M[e.look || e.type], e.x, e.y, e.yaw, e.roll, e.scale);
+    for (const d of S.debris) shadow(M[d.mesh], ...seen(d), d.yaw, d.roll, 1, Math.max(0, 1 + d.z / 10));
     if (alive) shadow(M.player, p.x, p.y, 0, p.roll, bodyScale(p), 1 - 0.72 * p.depth);
     Z.gl.fog([0, 0, 0], 0);
     for (const e of S.enemies) {
@@ -901,8 +947,14 @@ Z.game = (() => {
 
     // From here on everything is at flight height and drawn over the terrain.
     Z.gl.overhead(eyeX, eyeY);
+    for (const d of S.debris) solid(M[d.mesh], d.x, d.y, d.z, d.yaw, d.roll, 1, 0, d.pitch);
     for (const e of S.enemies) {
-      if (!e.info.ground) solid(M[e.type], e.x, e.y, 0, e.yaw, e.roll, e.scale, e.flash);
+      if (e.info.ground) continue;
+      solid(M[e.look || e.type], e.x, e.y, 0, e.yaw, e.roll, e.scale, e.flash);
+      for (const { side } of e.tips || []) { // still hanging on
+        const tip = tipPlace(e, side);
+        solid(M[tip.mesh], tip.x, tip.y, tip.z, e.yaw, e.roll, e.scale, e.flash);
+      }
     }
     const blink = p.safe > 0 && S.time > 1.5 && S.phase !== 'won' && Math.sin(S.time * 40) > 0.2;
     if (alive) {
