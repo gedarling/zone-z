@@ -13,7 +13,6 @@ Z.TILT = 0.36; // how far down the screen the terrain moves per unit of depth
 Z.FIELD_W = 12; // half-width of the playfield: 12 on upright phones, up to 24 on wide screens
 Z.FIELD_H = 18; // half-height
 Z.INK = '#0e1118';
-Z.ZENITH_TIP = [6.1, -1.9]; // middle of the last boss's outer wing, which breaks off
 
 Z.rgb = (() => {
   const cache = new Map();

@@ -274,29 +274,67 @@ Z.models = (() => {
     }
     m.blackout = airship.box(0, 0.2, 2.0, 3.6, 0.3, 1.2, DARK, { side: '#171a24' }).box(0, 1.4, 1.4, 0.7, 1.1, 1.5, '#8fe3ff', { side: STEEL })
       .prism(8, 0.6, 1.1, 1.7, '#ff4b3e', { y: -0.4, side: '#7d1b1b' }).done();
-    m.zenith = builder()
-      .wings([[0.4, 3.2], [2.6, 1.4], [8.2, -2.6], [7.6, -3.6], [2.4, -1.4], [0.4, -2.0]], 0, 0.7, '#ff3d7f', { side: '#7a1238', inset: 0.88 })
-      .wings([[2.2, 1.0], [3.4, 0.1], [3.4, -1.4], [2.2, -1.0]], 0.6, 1.2, WHITE, { side: '#c98ba0' })
-      .wings([[5.0, -1.0], [6.0, -1.7], [6.0, -2.7], [5.0, -2.2]], 0.6, 1.1, '#ffd23f', { side: '#a06f08' })
-      .spine([[4.6, 0.1, 0.2], [2.6, 0.9, 1.4], [-1.4, 1.1, 1.6], [-3.4, 0.2, 0.4]], '#ff7aa8', 0, 0.3, '#d02560')
-      .prism(6, 0.75, 1.5, 2.3, '#ffe94a', { side: '#ff9a2e' }).done();
-    // Zenith after its outer wings snap off, with torn edges, and the two pieces.
-    m.zenithCore = builder()
-      .wings([[4.3, -0.5], [5.15, -0.72], [5.1, -0.95], [4.2, -0.9]], 0.1, 0.35, STEEL, { side: DARK })
-      .wings([[4.3, -1.5], [5.3, -1.8], [5.2, -2.0], [4.2, -1.85]], 0.1, 0.35, STEEL, { side: DARK })
-      .wings([[3.7, 0.5], [4.85, -0.2], [4.35, -0.8], [4.9, -1.35], [4.4, -2.25], [3.6, -1.85]], 0, 0.5, '#ff9a2e', { side: '#8a2b10', inset: 0.95 })
-      .wings([[0.4, 3.2], [2.6, 1.4], [4.6, -0.03], [4.1, -0.75], [4.65, -1.3], [4.15, -2.14], [2.4, -1.4], [0.4, -2.0]], 0, 0.7, '#ff3d7f', { side: '#7a1238', inset: 0.95 })
-      .wings([[2.2, 1.0], [3.4, 0.1], [3.4, -1.4], [2.2, -1.0]], 0.6, 1.2, WHITE, { side: '#c98ba0' })
-      .spine([[4.6, 0.1, 0.2], [2.6, 0.9, 1.4], [-1.4, 1.1, 1.6], [-3.4, 0.2, 0.4]], '#ff7aa8', 0, 0.3, '#d02560')
-      .prism(6, 0.75, 1.5, 2.3, '#ffe94a', { side: '#ff9a2e' }).done();
-    const [tx, ty] = Z.ZENITH_TIP;
-    for (const side of [-1, 1]) {
-      const at = points => points.map(([x, y]) => [(x - tx) * side, y - ty]);
-      m[side < 0 ? 'zenithTipL' : 'zenithTipR'] = builder()
-        .slab(at([[4.8, -0.17], [6, -1.03], [5.6, -2.75], [4.45, -2.27], [5.0, -1.4], [4.35, -0.8]]), 0, 0.5, '#ff9a2e', { side: '#8a2b10', inset: 0.95 })
-        .slab(at([[5.0, -0.31], [8.2, -2.6], [7.6, -3.6], [4.7, -2.37], [5.2, -1.4], [4.6, -0.85]]), 0, 0.7, '#ff3d7f', { side: '#7a1238', inset: 0.92 })
-        .slab(at([[5.0, -1.0], [6.0, -1.7], [6.0, -2.7], [5.0, -2.2]]), 0.6, 1.1, '#ffd23f', { side: '#a06f08' }).done();
+    // Citadel, the last boss: a hull with three sections round it and a command tower on
+    // top. Sections point outwards (+y) and come in halves, so they can tear in two.
+    const GUNMETAL = '#4a5268', IRON = '#262b38', SEAM = '#ff7a2e', EMBER = '#a83a10', ARMOR = '#f3eee2', ARMOR_SIDE = '#a79f92';
+    for (const s of [-1, 1]) {
+      const name = s < 0 ? 'L' : 'R', at = points => points.map(([x, y]) => [x * s, y]);
+      const plate = { side: ARMOR_SIDE, inset: 0.94 };
+      // A half: dark base, a hot seam, then armor plates on top.
+      const half = outline => builder().slab(at(outline), -1.2, 0.5, GUNMETAL, { side: IRON, inset: 0.97 })
+        .slab(at([[0, -4.6], [2.6, -4.6], [3.2, -2.4], [0, -2.4]]), -1, 0.4, GUNMETAL, { side: IRON, inset: 1 }); // neck to the hull
+      m['citGuns' + name] = half([[0, -2.8], [0, 2.4], [4.4, 2.4], [5.6, 3.1], [10.2, 3.1], [11.2, 1.6], [11.2, -1.5], [9.8, -2.8]])
+        .slab(at([[0.25, -2.2], [0.25, 1.9], [4.5, 1.9], [5.3, 2.5], [9.9, 2.5], [10.5, 1.4], [10.5, -1.3], [9.5, -2.2]]), 0.45, 0.65, SEAM, { side: EMBER, inset: 0.98 })
+        .slab(at([[0.5, -1.9], [0.5, 1.6], [4.9, 1.6], [4.9, -1.9]]), 0.6, 0.95, ARMOR, plate)
+        .slab(at([[5.7, -1.9], [5.7, 2.2], [9.7, 2.2], [10.1, 1.3], [10.1, -1.2], [9.3, -1.9]]), 0.6, 0.95, ARMOR, plate)
+        .slab(at([[2.2, 2.0], [2.5, 3.9], [3.1, 3.9], [3.4, 2.0]]), -0.6, 0.4, STEEL, { side: IRON }).done();
+      m['citHangar' + name] = half([[0, -2.8], [0, 2.8], [4.4, 2.8], [5.0, 3.3], [8.0, 3.3], [8.9, 2.2], [8.9, -1.8], [7.8, -2.8]])
+        .slab(at([[0, -2.2], [0, 2.6], [4.4, 2.6], [4.4, -2.2]]), 0.45, 0.55, '#151822', { inset: 1 })
+        .slab(at([[0.1, -1.9], [0.1, 2.4], [0.35, 2.4], [0.35, -1.9]]), 0.5, 0.6, '#ffd23f', { inset: 1 })
+        .slab(at([[2.0, -1.9], [2.0, 2.4], [2.25, 2.4], [2.25, -1.9]]), 0.5, 0.6, SEAM, { inset: 1 })
+        .slab(at([[4.0, -1.9], [4.0, 2.4], [4.25, 2.4], [4.25, -1.9]]), 0.5, 0.6, '#ffd23f', { inset: 1 })
+        .slab(at([[4.6, -2.3], [4.6, 2.6], [5.2, 2.9], [7.7, 2.9], [8.4, 2.0], [8.4, -1.7], [7.6, -2.3]]), 0.45, 0.65, SEAM, { side: EMBER, inset: 0.98 })
+        .slab(at([[4.9, -2.0], [4.9, 2.3], [7.6, 2.5], [8.0, 1.8], [8.0, -1.6], [7.4, -2.0]]), 0.6, 0.9, ARMOR, plate)
+        .prism(6, 0.55, 0.9, 1.5, '#ff4b3e', { x: 7 * s, y: 1.7, side: '#7d1b1b' }).done();
+      // The bay doors slide out over the armor on either side.
+      m['citDoor' + name] = builder().slab(at([[0.05, -2.3], [0.05, 2.6], [4.4, 2.6], [4.4, -2.3]]), 0.95, 1.25, STEEL, { side: IRON, inset: 0.97 })
+        .slab(at([[0.5, 1.5], [0.5, 2.1], [3.9, 2.1], [3.9, 1.5]]), 1.2, 1.3, '#ffd23f', { inset: 1 })
+        .slab(at([[0.5, -1.8], [0.5, 1.0], [2.0, 1.0], [2.0, -1.8]]), 1.2, 1.35, GUNMETAL, { side: IRON }).slab(at([[2.4, -1.8], [2.4, 1.0], [3.9, 1.0], [3.9, -1.8]]), 1.2, 1.35, GUNMETAL, { side: IRON }).done();
+      const furnace = half([[0, -2.8], [0, 3.1], [2.4, 3.1], [3.0, 2.3], [3.4, 3.1], [7.2, 3.1], [8.2, 1.9], [8.2, -1.9], [7.0, -2.8]])
+        .slab(at([[0, -2.3], [0, -1.3], [6.8, -1.3], [7.4, -1.9], [6.8, -2.3]]), 0.45, 0.9, ARMOR, plate)
+        .slab(at([[0, -0.9], [0, 2.3], [1.3, 2.3], [2.0, 1.6], [2.0, -0.2], [1.3, -0.9]]), 0.45, 1.1, IRON, { side: GUNMETAL, inset: 1 })
+        .slab(at([[0, -0.4], [0, 1.8], [1.0, 1.8], [1.5, 1.3], [1.5, 0.1], [1.0, -0.4]]), 1.05, 1.15, SEAM, { inset: 1 })
+        .prism(8, 2.1, 0.45, 1.1, IRON, { x: 5.2 * s, y: 0.7, side: GUNMETAL }).prism(8, 1.5, 1.05, 1.15, SEAM, { x: 5.2 * s, y: 0.7, inset: 1 });
+      for (const x of [0.45, 4.5, 5.2, 5.9]) furnace.box(x * s, 0.7, 0.28, 2.2, 1.1, 1.3, IRON);
+      m['citFurnace' + name] = furnace.prism(8, 0.75, 0.9, 1.9, STEEL, { x: 2.6 * s, y: -1.6, side: IRON }).prism(8, 0.45, 1.85, 1.95, SEAM, { x: 2.6 * s, y: -1.6 })
+        .prism(8, 0.75, 0.9, 1.9, STEEL, { x: 6.2 * s, y: -1.7, side: IRON }).prism(8, 0.45, 1.85, 1.95, SEAM, { x: 6.2 * s, y: -1.7 }).done();
     }
+    // The hull, whole and as the two halves it breaks into. Engines sit between the sections.
+    const engines = [1, 3, 5].map(k => [Math.cos(Math.PI / 2 + k * Math.PI / 3) * 6.6, Math.sin(Math.PI / 2 + k * Math.PI / 3) * 6.6]);
+    const hullHalf = (b, s) => {
+      const arc = r => Array.from({ length: 5 }, (_, i) => { const a = Math.PI / 2 - s * i / 4 * Math.PI; return [Math.cos(a) * r, Math.sin(a) * r]; });
+      return b.slab(arc(6.2), -1.4, 0.5, GUNMETAL, { side: IRON, inset: 0.97 }).slab(arc(5.4), 0.45, 0.7, SEAM, { side: EMBER, inset: 0.98 }).slab(arc(5.0), 0.65, 1.1, ARMOR, { side: ARMOR_SIDE, inset: 0.97 }).slab(arc(3.6), 1.05, 1.3, STEEL, { side: IRON, inset: 0.97 });
+    };
+    const engine = (b, [x, y]) => b.prism(8, 2.0, -1.2, 0.9, STEEL, { x, y, side: IRON }).prism(8, 1.25, 0.85, 1.0, SEAM, { x, y, inset: 0.9 }).prism(8, 0.6, 0.95, 1.3, IRON, { x, y });
+    const hull = hullHalf(hullHalf(builder(), 1), -1);
+    for (const at of engines) engine(hull, at);
+    // Landing legs, folded in beside the engines.
+    for (const [x, y] of engines) for (const s of [-1, 1]) { const a = Math.atan2(y, x) + s * 0.32; hull.prism(4, 0.8, -0.8, 1.2, '#ffd23f', { x: Math.cos(a) * 5.7, y: Math.sin(a) * 5.7, rot: a, side: '#a06f08' }); }
+    m.citHull = hull.done();
+    for (const s of [-1, 1]) {
+      const b = hullHalf(builder(), s);
+      for (const at of engines) if (at[0] * s > 1 || (Math.abs(at[0]) < 1 && s > 0)) engine(b, at);
+      m[s < 0 ? 'citHullL' : 'citHullR'] = b.done();
+    }
+    m.citTower = builder()
+      .wings([[0.5, 1.6], [3.0, 1.2], [3.9, 0.2], [3.9, -1.6], [2.6, -2.2], [0.5, -1.6]], -0.3, 0.6, GUNMETAL, { side: IRON, inset: 0.93 })
+      .wings([[1.6, 1.0], [2.8, 0.8], [2.8, -1.4], [1.6, -1.2]], 0.55, 1.1, ARMOR, { side: ARMOR_SIDE })
+      .slab([[-1.0, 3.6], [1.0, 3.6], [2.0, 2.0], [2.0, -1.8], [1.1, -3.0], [-1.1, -3.0], [-2.0, -1.8], [-2.0, 2.0]], -0.4, 0.9, SEAM, { side: EMBER, inset: 0.93 })
+      .slab([[-0.8, 3.1], [0.8, 3.1], [1.6, 1.8], [1.6, -1.6], [0.9, -2.5], [-0.9, -2.5], [-1.6, -1.6], [-1.6, 1.8]], 0.85, 1.5, ARMOR, { side: ARMOR_SIDE, inset: 0.9 })
+      .slab([[-0.9, 2.5], [0.9, 2.5], [1.2, 1.5], [-1.2, 1.5]], 1.45, 2.0, '#8fe3ff', { side: GLASS })
+      .prism(8, 1.05, 1.4, 2.1, STEEL, { y: -0.5, side: IRON }).prism(8, 0.6, 2.05, 2.5, '#ff4b3e', { y: -0.5, side: '#7d1b1b' })
+      .wings([[2.3, 1.9], [2.9, 1.9], [2.9, 0.4], [2.3, 0.4]], 0.6, 1.2, IRON, { side: STEEL })
+      .prism(8, 0.95, 0.5, 1.3, IRON, { x: 2.75, y: -0.6, side: STEEL }).prism(8, 0.95, 0.5, 1.3, IRON, { x: -2.75, y: -0.6, side: STEEL }).done();
     return m;
   }
 

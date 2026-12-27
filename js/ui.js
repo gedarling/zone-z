@@ -282,7 +282,7 @@ Z.ui = (() => {
       $('dive').classList.toggle('low', v);
       $('dive').setAttribute('aria-label', v ? 'Flying low, hitting ground targets. Climb' : 'Flying high, hitting aircraft. Dive');
     });
-    set('extras', p.power ? `Cannon boost +${p.power}` : '', v => { $('extras').textContent = v; });
+    set('extras', [p.power && `Cannon boost +${p.power}`, p.twin && 'Twin laser', p.superBomb && 'Super bombs'].filter(Boolean).join(', '), v => { $('extras').textContent = v; });
     const boss = S.phase === 'boss' && S.boss;
     set('boss', boss ? S.boss.info.boss : '', v => { $('bossbar').hidden = !v; $('bossname').textContent = v; });
     if (boss) {

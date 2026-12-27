@@ -33,7 +33,7 @@ Z.game = (() => {
       player: {
         x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0,
         armor, maxArmor: armor, shield, maxShield: shield, shieldDelay: 0,
-        safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0, laser: 0, lasing: 0,
+        safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0, laser: 0, lasing: 0, reach: [], twin: false, superBomb: false, burn: 0,
         wingmen: formation(upgrades).map(newDrone),
       },
       enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [], dark: 0, pace: 1,
@@ -159,10 +159,18 @@ Z.game = (() => {
     pulse(p.x, p.y, 30, WHITE, 0.7);
     pulse(p.x, p.y, 22, AMBER, 0.9);
     sfx('bomb');
-    for (const e of [...S.enemies]) if (e.y < view.top + 1) damage(e, e.info.boss ? 220 : 130, true);
+    const B = Z.BOMB, big = p.superBomb;
+    if (big) {
+      p.burn = B.burn;
+      p.safe = Math.max(p.safe, B.burn);
+      pulse(p.x, p.y, 38, FIRE, 1.2);
+      for (let i = 0; i < 8; i++) explode(p.x + Math.cos(i / 8 * TAU) * 7, p.y + Math.sin(i / 8 * TAU) * 7, 2);
+    }
+    for (const e of [...S.enemies]) if (e.y < view.top + 1) damage(e, e.info.boss ? (big ? B.superBoss : B.boss) : big ? B.superRest : B.rest, true);
   }
 
   // The big laser: a moment to charge, then a beam straight ahead that moves with the plane.
+  const beamsOf = p => p.twin ? [p.x - Z.LASER.twin, p.x + Z.LASER.twin] : [p.x];
   function laser() {
     const p = S.player;
     if (!S.up('laser') || p.laser > 0 || S.phase === 'dead' || S.phase === 'won' || S.time < 1) return;
@@ -181,21 +189,26 @@ Z.game = (() => {
     if (!burning(p)) return;
     if (before > burn) sfx('laser');
     S.shake = Math.max(S.shake, 0.45);
-    // It reaches to the first block in the way, or the top of the screen.
+    // Each beam reaches to the first block in the way, or the top of the screen.
     const from = p.y + 1.8, half = width / 2;
-    let end = from;
-    while (end < view.top + 1 && !S.terrain.hit(p.x, end + S.dist)) end += 0.4;
-    p.reach = end;
-    if (end < view.top) spark(p.x, end, 1, WHITE, 12, 0.35, 0.3);
-    for (const b of S.shots) if (Math.abs(b.x - p.x) < half + b.r && b.y > from && b.y < end) { b.gone = true; spark(b.x, b.y, 1, HOT, 5, 0.25, 0.3); }
-    for (const e of [...S.enemies]) {
-      if (e.gone || e.locked || (e.type !== 'missile' && !sameLevel(e, p.low))) continue;
-      const parts = (e.circles || e.info.circles || [[0, 0, e.r]]).map(([dx, dy, r]) => [e.x - dx, e.y - dy, r]);
-      const struck = parts.find(([x, y, r]) => Math.abs(x - p.x) < half + r && y + r > from && y - r < end);
-      if (!struck) continue;
-      if (Math.random() < dt * 40) spark(clamp(struck[0], p.x - half, p.x + half), struck[1] - struck[2] * 0.6, 1, WHITE, 9, 0.35, 0.3);
-      damage(e, dps * dt);
-      if (S.phase === 'won') return;
+    p.reach = beamsOf(p).map(x => {
+      let end = from;
+      while (end < view.top + 1 && !S.terrain.hit(x, end + S.dist)) end += 0.4;
+      return end;
+    });
+    for (const [i, x0] of beamsOf(p).entries()) {
+      const end = p.reach[i];
+      if (end < view.top) spark(x0, end, 1, WHITE, 12, 0.35, 0.3);
+      for (const b of S.shots) if (Math.abs(b.x - x0) < half + b.r && b.y > from && b.y < end) { b.gone = true; spark(b.x, b.y, 1, HOT, 5, 0.25, 0.3); }
+      for (const e of [...S.enemies]) {
+        if (e.gone || e.locked || e.shut || (e.type !== 'missile' && !sameLevel(e, p.low))) continue;
+        const parts = (e.circles || e.info.circles || [[0, 0, e.r]]).map(([dx, dy, r]) => [e.x - dx, e.y - dy, r]);
+        const struck = parts.find(([x, y, r]) => Math.abs(x - x0) < half + r && y + r > from && y - r < end);
+        if (!struck) continue;
+        if (Math.random() < dt * 40) spark(clamp(struck[0], x0 - half, x0 + half), struck[1] - struck[2] * 0.6, 1, WHITE, 9, 0.35, 0.3);
+        damage(e, dps * dt);
+        if (S.phase === 'won') return;
+      }
     }
   }
 
@@ -221,6 +234,11 @@ Z.game = (() => {
     const p = S.player;
     p.safe = Math.max(0, p.safe - dt);
     p.flash = Math.max(0, p.flash - dt * 5);
+    if (p.burn > 0) { // a super bomb keeps burning off bullets
+      p.burn -= dt;
+      S.shots.length = S.shells.length = 0;
+      spark(p.x + rand(-FW, FW), p.y + rand(-4, 20), 1, Math.random() < 0.5 ? FIRE : GOLD, 6, 0.6, 0.5);
+    }
     if (p.drones > 0 && (p.drones -= dt) <= 0) {
       p.drones = 0;
       p.wingmen = p.wingmen.filter(d => d.kind !== 'escortDrone');
@@ -349,7 +367,7 @@ Z.game = (() => {
       if (type === 'viper') e.amp = way.sway;
     }
     S.enemies.push(e);
-    if (type === 'raider') Object.assign(e, { sunk: 1, under: true, hold: opts.hold ?? rand(4, 9.5) });
+    if (type === 'raider') Object.assign(e, { sunk: opts.fly ? 0 : 1, under: !opts.fly, hold: opts.hold ?? rand(4, 9.5) });
     if (down(e) && !info.boss && !S.hinted) { S.hinted = true; S.hooks.hint(); }
     if (counts(e)) S.spawned++;
     return e;
@@ -367,7 +385,7 @@ Z.game = (() => {
   const counts = e => !e.info.boss && !e.info.part && !e.launched && !['missile', 'mine', 'balloon'].includes(e.type);
   // Things on the ground, the water or low over the clouds can only be hit from low flight. Submerged ones can't be hit at all.
   const down = e => !!(e.info.ground || e.info.sea || e.info.low);
-  const sameLevel = (e, low) => !e.under && down(e) === !!low;
+  const sameLevel = (e, low) => !e.under && (e.anyHeight || down(e) === !!low);
   const targetable = (e, low) => onScreen(e) && e.type !== 'missile' && !e.locked && sameLevel(e, low);
 
   // True once every `gap` seconds, first firing after `delay`.
@@ -392,8 +410,8 @@ Z.game = (() => {
   }
   // A beam shows a harmless warning line first, then burns along it. With "rock", it stops
   // at the first block in the way.
-  function beam(e, dx, dy, angle, { warn = 0.9, life = 0.8, width = 0.9, spin = 0, rock = false } = {}) {
-    S.beams.push({ e, dx, dy, angle, warn, life, width, spin, rock, t: 0 });
+  function beam(e, dx, dy, angle, { warn = 0.9, life = 0.8, width = 0.9, spin = 0, rock = false, heat = false } = {}) {
+    S.beams.push({ e, dx, dy, angle, warn, life, width, spin, rock, heat, t: 0 });
     sfx('charge');
   }
 
@@ -538,7 +556,8 @@ Z.game = (() => {
     // Comes up out of the clouds, holds ahead of you firing bursts, then drops back in.
     raider(e, dt) {
       const T = S.terrain, away = e.t > (e.launched ? 7 : 8.5);
-      e.sunk = clamp(e.sunk + (away ? dt : -dt) * 1.3, 0, 1);
+      if (e.fly && away) { e.vy -= 20 * dt; e.y += e.vy * dt; return; } // no cloud to hide in
+      if (!e.fly) e.sunk = clamp(e.sunk + (away ? dt : -dt) * 1.3, 0, 1);
       e.under = e.sunk > 0.4;
       if (away && e.sunk === 1) { e.gone = true; return; }
       let tx = e.x0 + Math.sin(e.t * 0.9 + e.seed) * 3.5;
@@ -862,42 +881,86 @@ Z.game = (() => {
       if (every(e, 'fan', 2.4, dt, 1.6)) for (const s of [-1, 1]) fan(e.x + s * 3.2, e.y - 4.6, Math.atan2(p.y - e.y + 4.6, p.x - e.x - s * 3.2), 3, 0.18, 10);
       if (every(e, 'missile', 5.5, dt, 3)) { for (const s of [-1, 1]) spawn('missile', e.x + s * 6.2, e.y - 1, { a: DOWN + s * 0.4 }); sfx('missile'); }
     },
-    zenith(e, dt) {
-      if (!bossEntry(e, dt, 9)) return;
-      const phase = e.hp > e.maxHp * 0.66 ? 0 : e.hp > e.maxHp * 0.33 ? 1 : 2;
-      if (phase !== e.stage) {
-        if (e.stage !== undefined) { S.shots.length = 0; explode(e.x, e.y, 3); S.hooks.banner(['', 'Zenith is changing course', 'Zenith is breaking up'][phase], ''); }
-        e.stage = phase;
-        e.clock = {};
-        if (phase === 2) { // the outer wings go, one after the other, and the beams with them
-          e.look = 'zenithCore';
-          e.tips = [{ side: -1, at: e.fight + 0.15 }, { side: 1, at: e.fight + 0.6 }];
-          S.beams = S.beams.filter(b => b.e !== e);
-        }
+    // A flying fortress. Gun deck, hangar and furnace surround the core, and it turns to
+    // bring each one to the front. When all three are gone the command tower breaks free.
+    citadel(e, dt) {
+      const p = S.player;
+      if (!e.placed) Object.assign(e, { placed: true, y: view.top + 17, stage: 0, lift: 0, turn: 0, doors: 0, shift: 0, left: [0, 1, 2], smoke: [], heat: [0, 0, 0], under: true, circles: [] });
+      if (!bossEntry(e, dt, CITADEL.y)) return;
+      if (e.stage < 3) {
+        e.x = Math.sin(e.fight * 0.32) * (1.5 + 8 * (WIDE - 1));
+        e.y = CITADEL.y + Math.sin(e.fight * 0.6) * 0.4;
       }
-      e.x += (Math.sin(e.fight * (0.5 + phase * 0.15)) * 4 * WIDE - e.x) * Math.min(1, dt * 2);
-      e.roll = Math.cos(e.fight * 0.6) * 0.14;
-      if (phase === 0) {
-        if (every(e, 'spiral', 0.2, dt, 0.5)) for (let i = 0; i < 4; i++) shoot(e.x, e.y, Math.sin(e.fight * 0.7) * 3 + i / 4 * TAU, 7);
-        if (every(e, 'fan', 2.4, dt, 1.5)) for (const s of [-1, 1]) fan(e.x + s * 5.5, e.y + 1, Math.atan2(S.player.y - e.y - 1, S.player.x - e.x - s * 5.5), 3, 0.14, 10);
-      } else if (phase === 1) {
-        // Curtains of fire with one gap, plus wing beams.
-        if (every(e, 'wall', 2.1, dt, 0.8)) {
-          const gap = clamp(S.player.x + rand(-6, 6), 4 - FW, FW - 4);
-          for (let x = -FW; x <= FW; x += 1.3) if (Math.abs(x - gap) > 2.7) shoot(x, 13, DOWN, 6.5);
-        }
-        if (every(e, 'beams', 5, dt, 2.5)) for (const s of [-1, 1]) beam(e, s * 5.5, 1.7, DOWN, { warn: 1.1, life: 1 });
-        // The joints start to give before they break.
-        const strain = 1 - (e.hp / e.maxHp - 0.33) / 0.33;
-        for (const s of [-1, 1]) if (Math.random() < dt * 14 * strain * strain) spark(e.x + s * 4.6, e.y + rand(0.2, 2), 1, FIRE, 5, 0.3, 0.4);
-      } else {
-        for (const tip of e.tips) if (e.fight >= tip.at) breakOff(e, tip.side);
-        e.tips = e.tips.filter(tip => e.fight < tip.at);
-        for (const s of [-1, 1]) if (!e.tips.some(tip => tip.side === s) && Math.random() < dt * 26) spark(e.x + s * 4.5, e.y + rand(0.2, 1.9), 1, Math.random() < 0.4 ? INK : FIRE, 4, 0.42, 0.6);
-        if (every(e, 'ring', 1.5, dt, 0.8)) burst(e.x, e.y, 18, 6.8, e.fight);
-        if (every(e, 'missile', 4, dt, 1.5)) { for (const s of [-1, 1]) spawn('missile', e.x + s * 3, e.y - 0.5, { a: DOWN + s * 0.5 }); sfx('missile'); }
-        if (every(e, 'fan', 1.9, dt, 1.2)) fan(e.x, e.y - 3, aim(e), 5, 0.16, 10.5);
+      e.circles = citadelCircles(e);
+      for (const [dx, dy] of e.smoke) if (Math.random() < dt * 14) spark(e.x + dx, e.y + dy, 1, Math.random() < 0.6 ? INK : FIRE, 3, 0.45, 0.8);
+      if (e.shift) { crumble(e, dt); return; }
+
+      if (e.stage === 0) {
+        if (!e.told) { e.told = true; S.hooks.banner(p.low ? 'Knock out its guns' : 'Fly low to hit its guns', 'All four turrets'); }
+        if (!S.enemies.some(o => o.type === 'citadelGun' && !o.gone)) e.shift = 1e-6;
+        return;
       }
+      e.floor = e.maxHp * e.info.floors[e.stage];
+      if (e.stage < 3 && e.hp <= e.floor) { e.shift = 1e-6; return; }
+      const front = e.y - CITADEL.R - 2.4;
+
+      if (e.stage === 1) { // the hangar can only be hurt while its doors are open
+        const t = e.cycle = ((e.cycle || 0) + dt) % 8, before = t - dt, at = k => before < k && t >= k;
+        if (at(1.4)) sfx('charge');
+        e.doors = clamp(e.doors + (t > 2.2 && t < 7.2 ? dt : -dt) * 2.4, 0, 1);
+        e.shut = e.doors < 0.4;
+        const out = type => S.enemies.filter(o => o.launched && o.type === type && !o.gone).length;
+        const launch = (type, x, opts) => { spawn(type, e.x + x, front + 1.6, { launched: true, ...opts }); pulse(e.x + x, front + 1.6, 2, WHITE); sfx('missile'); };
+        if (at(2.9)) for (const s of [-1, 1]) if (out('raider') < 2) launch('raider', s * 2.4, { fly: true, x0: s * 5 * WIDE, hold: -1 + s * 1.5 });
+        if (at(4.3)) for (const s of [-1, 1]) launch('dart', s * 2.6, { turn: -s });
+        if (at(5.5)) for (const s of [-1, 1]) if (out('wasp') < 4) launch('wasp', s * 2.6);
+        if (every(e, 'fan', 2.1, dt, 1)) { const s = e.side = -(e.side || 1); fan(e.x + s * 7, front, Math.atan2(p.y - front, p.x - e.x - s * 7), 5, 0.18, 9.2); }
+        if (e.shut && every(e, 'ring', 1.9, dt, 0.8)) burst(e.x, front, 16, 6.6, e.fight);
+        return;
+      }
+      if (e.stage === 2) { // the furnace
+        // Two of the three vents glow, then burn straight down the screen.
+        if (every(e, 'vents', 4.4, dt, 1.2)) {
+          e.cold = [0, 1, 2].filter(i => i !== e.cold)[Math.random() < 0.5 ? 0 : 1];
+          for (const i of [0, 1, 2]) if (i !== e.cold) { e.heat[i] = 2.7; beam(e, VENTS[i], -CITADEL.R - 1.4, DOWN, { warn: 1.3, life: 1.4, width: 3.4, heat: true }); }
+        }
+        e.heat = e.heat.map(h => Math.max(0, h - dt));
+        // Walls of fire with one gap, in between.
+        if (every(e, 'wall', 4.4, dt, 3.9)) {
+          const gap = clamp(p.x + rand(-6, 6), 4 - FW, FW - 4);
+          for (let x = -FW; x <= FW; x += 1.3) if (Math.abs(x - gap) > 2.8) shoot(x, front - 0.5, DOWN, 7);
+        }
+        if (every(e, 'fan', 2, dt, 1.6)) fan(e.x + VENTS[e.cold ?? 1], front, Math.atan2(p.y - front, p.x - e.x - VENTS[e.cold ?? 1]), 5, 0.2, 9.6);
+        if (every(e, 'missile', 5.2, dt, 3)) { for (const s of [-1, 1]) spawn('missile', e.x + s * 7, front + 1, { a: DOWN + s * 0.4 }); sfx('missile'); }
+        return;
+      }
+      // The command tower on its own: small, quick and angry.
+      const rage = e.hp < e.maxHp * CITADEL.rage;
+      const ease = Math.min(1, dt * 1.8), aiming = S.beams.some(b => b.e === e);
+      e.yaw += (-Math.PI - e.yaw) * ease;
+      if (!aiming) e.sway += dt * (rage ? 1.25 : 1);
+      e.x += (Math.sin(e.sway * 0.85) * 6.5 * WIDE - e.x) * ease;
+      e.y += (8.5 + Math.sin(e.sway * 1.7) * 2.2 - e.y) * ease;
+      if (every(e, 'beam', rage ? 3.1 : 3.8, dt, 1.6)) for (const s of [-1, 1]) {
+        const dx = s * 2.6, dy = -1.2;
+        beam(e, dx, dy, Math.atan2(p.y - e.y - dy, p.x - e.x - dx) + (rage ? 0 : s * 0.05), { warn: 1.05, life: 0.7, width: 1.1 });
+      }
+      if (every(e, 'ring', rage ? 1.7 : 2.2, dt, 0.9)) burst(e.x, e.y, 16, 6.8, e.fight);
+      if (every(e, 'fan', rage ? 1.7 : 2.2, dt, 1.3)) fan(e.x, e.y - 3, Math.atan2(p.y - e.y + 3, p.x - e.x), 5, 0.17, 10);
+      if (every(e, 'launch', 7, dt, 4)) { for (const s of [-1, 1]) spawn('dart', e.x + s * 2.5, e.y - 1, { launched: true, turn: -s }); sfx('missile'); }
+    },
+    // The turrets on Citadel's gun deck. The last ones fire faster.
+    citadelGun(e, dt) {
+      const b = e.parent;
+      e.x = b.x + GUN_X[e.slot];
+      e.y = b.y - CITADEL.R + 0.2;
+      const a = aim(e), t = dt * (1 + 0.2 * (4 - S.enemies.filter(o => o.type === 'citadelGun' && !o.gone).length));
+      if (!S.beams.some(k => k.e === e)) e.yaw2 = a - Math.PI / 2;
+      if (!b.fight) return;
+      if (e.slot === 0 || e.slot === 3) { if (every(e, 'beam', 4.2, t, e.slot ? 3.4 : 1.3)) beam(e, Math.cos(a) * 2.6, Math.sin(a) * 2.6, a, { warn: 1.1, life: 0.7, width: 1.1 }); }
+      if (e.slot === 1 && every(e, 'missile', 3.6, t, 2)) { for (const s of [-1, 1]) spawn('missile', e.x + s * 0.7, e.y, { a: a + s * 0.6 }); e.flash = 0.6; sfx('missile'); }
+      if (e.slot === 2 && every(e, 'salvo', 4.4, t, 2.6)) { salvo(e.x + Math.cos(a) * 2, e.y + Math.sin(a) * 2, 3); e.flash = 0.6; }
+      if (e.slot === 2 && every(e, 'fan', 2.4, t, 1)) fan(e.x + Math.cos(a) * 2, e.y + Math.sin(a) * 2, a, 5, 0.18, 9.2);
     },
   };
 
@@ -958,22 +1021,97 @@ Z.game = (() => {
   // The models that make up an enemy, and where each one is.
   function bodies(e) {
     if (e.type === 'hydra') return HYDRA.map(([mesh, dx, dy]) => ({ mesh, x: e.x + dx, y: e.y + dy, z: 0 }));
-    return [{ mesh: e.look || e.type, x: e.x, y: e.y, z: 0 }, ...(e.tips || []).map(tip => tipPlace(e, tip.side))]; // tips are still hanging on
+    if (e.type === 'citadel') return e.stage === 3 ? [{ mesh: 'citTower', x: e.x, y: e.y, z: 0 }] : []; // drawCitadel does the rest
+    return [{ mesh: e.type, x: e.x, y: e.y, z: 0 }];
   }
 
-  // Where an outer wing of Zenith is. side: -1 is the left of the screen. The model
-  // faces down the screen, so its own left and right are the other way round.
-  function tipPlace(e, side) {
-    const m = Z.gl.matrix(e.x, e.y, 0, e.yaw, e.roll, e.scale), [ox, oy] = [Z.ZENITH_TIP[0] * -side, Z.ZENITH_TIP[1]];
-    return { mesh: side < 0 ? 'zenithTipR' : 'zenithTipL', x: m[0] * ox + m[4] * oy + m[12], y: m[1] * ox + m[5] * oy + m[13], z: m[2] * ox + m[6] * oy };
+  // ---- Citadel. y: where its middle holds. R: how far out the sections sit. low: how far
+  // down it starts, before it lifts off. rage: health at which the tower speeds up.
+  const CITADEL = { y: 13.8, R: 7.5, low: -5.5, rage: 0.19 }, GUN_X = [-8.4, -2.8, 2.8, 8.4], VENTS = [-5.2, 0, 5.2];
+  const SECTIONS = ['citGuns', 'citHangar', 'citFurnace'], BREAK = 1.5, TURNED = 3.6;
+  // Everything it is made of right now, and where. Sections come as two halves.
+  function sectionAt(e, i) {
+    const a = DOWN + (i - e.turn) * TAU / 3;
+    return { a, yaw: a - Math.PI / 2, x: e.x + Math.cos(a) * CITADEL.R, y: e.y + Math.sin(a) * CITADEL.R };
   }
-  function breakOff(e, side) {
-    const tip = tipPlace(e, side);
-    e.circles = (e.circles || e.info.circles).filter(([dx]) => -dx * side < 5); // nothing left there to hit
-    S.debris.push({ ...tip, vx: side * 3.5, vy: 1.5, vz: 0, yaw: e.yaw, roll: e.roll, pitch: 0, side, t: 0 });
-    explode(e.x + side * 4.6, e.y + 1.1, 2.2);
-    S.shake = Math.min(1.2, S.shake + 0.4);
+  function citadelParts(e) {
+    if (e.stage === 3) return [];
+    const out = [{ mesh: 'citHull', x: e.x, y: e.y, yaw: Math.PI - e.turn * TAU / 3 }];
+    for (const i of e.left || []) { const { x, y, yaw } = sectionAt(e, i); for (const half of ['L', 'R']) out.push({ mesh: SECTIONS[i] + half, x, y, yaw }); }
+    return out;
   }
+  function citadelCircles(e) {
+    if (e.stage === 3) return [[0, 1.6, 1.7], [0, -0.8, 1.9], [-2.7, -0.2, 1.3], [2.7, -0.2, 1.3]];
+    const out = [[0, 0, 5.6]];
+    for (const i of e.left) {
+      const { a } = sectionAt(e, i);
+      for (const k of [-6, -3, 0, 3, 6]) out.push([-Math.cos(a) * CITADEL.R + Math.sin(a) * k, -Math.sin(a) * CITADEL.R - Math.cos(a) * k, 2.1]);
+    }
+    return out;
+  }
+  function wreckage(mesh, x, y, yaw, side, push = 3) {
+    S.debris.push({ mesh, x, y, z: 0, vx: side * push, vy: 1.5, vz: 0, yaw, roll: 0, pitch: 0, side, t: 0 });
+  }
+  // Between phases: the finished section burns, tears off in two halves, and the fortress
+  // turns the next one to the front. After the last, the whole hull drops from the tower.
+  function crumble(e, dt) {
+    const was = e.shift, now = e.shift += dt, at = t => was < t && now >= t, i = e.stage, last = i === 2;
+    const front = e.y - CITADEL.R;
+    if (was < 1e-4) {
+      S.shots.length = S.shells.length = 0;
+      S.beams = S.beams.filter(b => b.e !== e);
+      e.shut = false;
+      e.locked = true;
+      e.anyHeight = false;
+      e.heat = [0, 0, 0];
+      S.shake = 1;
+      S.hooks.banner(['Gun deck destroyed', 'Hangar destroyed', 'Citadel is breaking up'][i], ['Citadel is lifting off', 'The furnace is coming round', 'Its command tower is loose'][i]);
+    }
+    if (now < BREAK) {
+      if (Math.random() < dt * 9) explode(e.x + rand(-9, 9), front + rand(-2.5, 2.5), rand(1, 2));
+      if (i === 0) { // up to your height
+        const k = Math.min(1, now / (BREAK - 0.1));
+        e.lift = k * k * (3 - 2 * k);
+        e.under = e.lift < 0.95;
+      }
+    }
+    if (at(BREAK)) {
+      const { x, y, yaw } = sectionAt(e, i);
+      for (const [half, s] of [['L', 1], ['R', -1]]) { wreckage(SECTIONS[i] + half, x, y, yaw, s); explode(x + s * 5, y, 3); }
+      e.left = e.left.filter(k => k !== i);
+      e.smoke = [];
+      e.lift = 1;
+      e.under = false;
+      S.shake = 1.2;
+      if (i === 0) drop(S.up('laser') ? 'twinlaser' : 'superbomb', x, y - 1);
+      drop('repair', x + (i ? 0 : 5), y - 1);
+    }
+    if (last) {
+      if (Math.random() < dt * 8) explode(e.x + rand(-5, 5), e.y + rand(-5, 3), rand(1, 2.4));
+      if (at(BREAK + 1.1)) {
+        for (const [half, s] of [['L', -1], ['R', 1]]) wreckage('citHull' + half, e.x, e.y, Math.PI - e.turn * TAU / 3, s, 4);
+        explode(e.x, e.y, 4);
+        S.shake = 1.2;
+        e.stage = 3;
+        e.yaw = Math.PI - e.turn * TAU / 3; // it swings round to face you
+        e.sway = Math.asin(clamp(e.x / (6.5 * WIDE), -1, 1)) / 0.85;
+      } else if (now < BREAK + 1.1) return;
+    } else {
+      const k = clamp((now - BREAK - 0.2) / (TURNED - BREAK - 0.2), 0, 1);
+      e.turn = i + k * k * (3 - 2 * k);
+      if (now < TURNED) return;
+      e.stage = i + 1;
+      S.hooks.banner(['Hit it when the doors open', 'Stay clear of the vents'][i], ['Its fighters come high and low', 'You can hit the furnace from either height'][i]);
+    }
+    e.shift = 0;
+    e.locked = false;
+    e.anyHeight = e.stage === 2;
+    e.shut = e.stage === 1;
+    e.cycle = 0;
+    e.clock = {};
+    e.circles = citadelCircles(e);
+  }
+
   // Broken pieces tumble down to the ground and are left behind.
   const seen = d => { const k = CAM / (CAM - d.z); return [view.camX + (d.x - view.camX) * k, view.camY + (d.y - view.camY) * k]; };
   function updateDebris(dt) {
@@ -1008,9 +1146,10 @@ Z.game = (() => {
 
   function damage(e, amount, fromBomb) {
     if (e.gone || e.under || (S.phase === 'dead' && e.info.boss)) return; // no posthumous wins
-    if (e.locked) { if (!fromBomb) sfx('ping'); return; }
+    if (e.locked || (e.shut && !fromBomb)) { if (!fromBomb) sfx('ping'); return; } // bombs blast through shut doors
     e.hp -= amount;
     if (e.info.splits) e.hp = Math.max(e.hp, e.maxHp * e.info.splits); // it always splits first
+    if (e.floor) e.hp = Math.max(e.hp, e.floor); // one section at a time
     e.flash = Math.max(e.flash, e.info.boss ? 0.3 : 0.6);
     if (e.hp <= 0) kill(e);
   }
@@ -1049,6 +1188,7 @@ Z.game = (() => {
       S.targets++;
       if (S.targets === S.level.target.need) S.hooks.banner('Objective complete', S.level.target.label);
     }
+    if (e.type === 'citadelGun') { e.parent.smoke.push([GUN_X[e.slot], -CITADEL.R]); S.shake = Math.max(S.shake, 0.8); }
     if (e.type === 'gunmount') { e.parent.smoke.push(MOUNTS[e.slot]); S.shake = Math.max(S.shake, 0.8); }
     explode(e.x, e.y, clamp(info.r * 1.1, 0.7, 3));
     for (let i = 0; i < (e.launched ? 0 : info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
@@ -1079,6 +1219,9 @@ Z.game = (() => {
     repair: { name: 'Armor repaired', act: p => { p.armor = Math.min(p.maxArmor, p.armor + 35); } },
     shield: { name: 'Shield overcharged', act: p => { p.shield = p.maxShield + 30; p.shieldDelay = 6; } },
     bomb: { name: 'Bomb loaded', act: p => { p.bombs = Math.min(6, p.bombs + 1); } },
+    // Citadel's prize, for the rest of the flight. Which one depends on the fork in the offense tree.
+    twinlaser: { name: 'Twin laser: two beams at once', act: p => { p.twin = true; p.laser = 0; } },
+    superbomb: { name: 'Super bombs: far bigger blasts', act: p => { p.superBomb = true; p.bombs = Math.min(6, p.bombs + 1); } },
     drones: { name: 'Extra gun drones, 25 seconds', act: p => { if (!p.drones) p.wingmen.push(...ESCORTS.map(newDrone)); p.drones = 25; } },
   };
 
@@ -1145,6 +1288,7 @@ Z.game = (() => {
         S.boss = spawn(S.level.boss, 0, view.top + 8);
         if (S.level.boss === 'leviathan') for (let i = 0; i < 4; i++) spawn('arm', 0, 40, { parent: S.boss, slot: i });
         if (S.level.boss === 'dreadnought') for (let i = 0; i < 4; i++) spawn('gunmount', 0, 40, { parent: S.boss, slot: i });
+        if (S.level.boss === 'citadel') for (let i = 0; i < 4; i++) spawn('citadelGun', 0, 40, { parent: S.boss, slot: i });
         S.bossHp = S.enemies.reduce((sum, e) => sum + (e.info.boss || e.info.part ? e.maxHp : 0), 0);
         S.hooks.banner('Warning', S.boss.info.boss + ' approaching');
         Z.sound.music(S.level.root, true);
@@ -1161,7 +1305,7 @@ Z.game = (() => {
       if (e.info.ground) place(e);
       if (S.phase !== 'won') BRAINS[e.type](e, dt);
       if (e.y < view.bottom - 5 || (e.dive && e.y > view.top + 3) || (e.t > 2 && !e.info.ground && !e.info.boss && (Math.abs(e.x) > view.halfW + 4 && Math.abs(e.x) > FW + 8))) e.gone = true;
-      if (!e.gone && !e.info.ground && !e.info.sea && !e.under && (!!e.info.low === p.low || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
+      if (!e.gone && !e.info.ground && !e.info.sea && !e.under && (e.anyHeight || !!e.info.low === p.low || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
         if (e.type === 'missile') { hurt(20 * impact()); explode(e.x, e.y, 0.7); e.gone = true; }
         else if (hurt(25 * impact())) { if (!e.info.boss && !e.locked) damage(e, 150); }
       }
@@ -1177,7 +1321,7 @@ Z.game = (() => {
       for (const e of S.enemies) {
         if (e.gone || (e.type !== 'missile' && !sameLevel(e, b.low)) || !touches(e, b.x, b.y, 0.25) || b.struck?.includes(e)) continue;
         if (b.pierce && !e.info.boss && !e.locked) { b.pierce--; (b.struck ||= []).push(e); } else b.gone = true;
-        spark(b.x, b.y, e.locked ? 1 : 2, e.locked ? WHITE : CYAN, 6, 0.2, 0.2);
+        spark(b.x, b.y, e.locked || e.shut ? 1 : 2, e.locked || e.shut ? WHITE : CYAN, 6, 0.2, 0.2);
         damage(e, b.dmg);
         break;
       }
@@ -1351,6 +1495,17 @@ Z.game = (() => {
     if (e.sunk < 1) afloat('diveboat', e.x, e.y, -3.6 * e.sunk, e.yaw, 1, { flash: e.flash });
   }
 
+  // Citadel starts low and lifts off, so it is drawn at whatever height it has reached.
+  function drawCitadel(e) {
+    if (!e.placed || e.stage === 3) return;
+    const up = CITADEL.low * (1 - e.lift) - S.terrain.SEA, flash = e.flash;
+    for (const b of citadelParts(e)) afloat(b.mesh, b.x, b.y, up, b.yaw, 1, { flash });
+    afloat('citTower', e.x, e.y, up + 1.3, Math.PI - e.turn * TAU / 3, 0.9, { flash });
+    if (!e.left.includes(1)) return;
+    const { x, y, a, yaw } = sectionAt(e, 1), slide = e.doors * 3.7;
+    for (const s of [-1, 1]) afloat(s < 0 ? 'citDoorL' : 'citDoorR', x + Math.sin(a) * slide * s, y - Math.cos(a) * slide * s, up + 0.02, yaw, 1, { flash });
+  }
+
   // The player's height is shown on the plane itself: low flight is smaller, with
   // amber lights instead of cyan. Sizes match the drop so effects stay attached.
   const bodyScale = p => 1 - 0.1 * p.depth;
@@ -1372,6 +1527,7 @@ Z.game = (() => {
     const alive = S.phase !== 'dead';
     // Shadows and ground targets share depth with the terrain, so walls hide them.
     for (const e of S.enemies) if (!down(e)) for (const b of bodies(e)) shadow(M[b.mesh], b.x, b.y, e.yaw, e.roll, e.scale);
+    for (const e of S.enemies) if (e.type === 'citadel') for (const b of citadelParts(e)) shadow(M[b.mesh], b.x, b.y, b.yaw, 0, 1, 0.4 + 0.6 * e.lift);
     for (const e of S.enemies) if (e.info.low) shadow(M[e.type], e.x, e.y, e.yaw, e.roll, 0.85, 0.35);
     for (const d of S.debris) shadow(M[d.mesh], ...seen(d), d.yaw, d.roll, 1, Math.max(0, 1 + d.z / 10));
     if (alive) shadow(M.player, p.x, p.y, 0, p.roll, bodyScale(p), 1 - 0.72 * p.depth);
@@ -1379,6 +1535,12 @@ Z.game = (() => {
     for (const e of S.enemies) {
       if (e.info.low) afloat(e.type, e.x, e.y, 6.2 - 5.4 * e.sunk, e.yaw, 0.95, { flash: e.flash, roll: e.roll });
       if (e.type === 'dreadnought') drawDreadnought(e);
+      if (e.type === 'citadel') drawCitadel(e);
+      if (e.type === 'citadelGun' && e.parent.placed) {
+        const up = CITADEL.low * (1 - e.parent.lift) - S.terrain.SEA + 0.95;
+        afloat('gunmount', e.x, e.y, up, 0, 1, { flash: e.flash });
+        afloat(['emitter', 'samRack', 'flakBarrels', 'emitter'][e.slot], e.x, e.y, up + 0.05, e.yaw2 || 0, 1.15, { flash: e.flash });
+      }
       if (e.type === 'gunmount') {
         afloat('gunmount', e.x, e.y, 1.2, 0, 1, { flash: e.flash });
         afloat(GUNS[e.slot], e.x, e.y, 1.25, e.yaw2 || 0, 1.15, { flash: e.flash });
@@ -1429,6 +1591,8 @@ Z.game = (() => {
     repair(x, y) { bar(NORMAL, x, y, 1.15, 0.38, 0, WHITE); bar(NORMAL, x, y, 1.15, 0.38, Math.PI / 2, WHITE); },
     shield(x, y) { ring(NORMAL, x, y, 0.34, 0.64, 6, Math.PI / 6, WHITE); },
     bomb(x, y) { star(NORMAL, x, y, 0.75, WHITE); },
+    twinlaser(x, y) { for (const s of [-0.3, 0.3]) bar(NORMAL, x + s, y, 1.25, 0.32, Math.PI / 2, WHITE); },
+    superbomb(x, y) { star(NORMAL, x, y, 0.95, WHITE); star(NORMAL, x, y, 0.5, FIRE); },
     drones(x, y) { for (const s of [-0.36, 0.36]) tri(NORMAL, x + s - 0.3, y - 0.4, x + s + 0.3, y - 0.4, x + s, y + 0.5, WHITE); },
   };
 
@@ -1454,6 +1618,21 @@ Z.game = (() => {
     for (const e of S.enemies) if (e.type === 'albatross' && e.bay > 0) for (const s of [-1, 1]) {
       const k = 1 - e.bay / 0.7;
       ngon(GLOW, e.x + s * 3.7, e.y + 0.35, 1.5 + k * 0.6, 6, 0, AMBER, 0.3 + 0.6 * k);
+    }
+    // Citadel: thrusters, bay lights before a launch, and vents heating up.
+    for (const e of S.enemies) if (e.type === 'citadel' && e.placed) {
+      const throb = 0.8 + 0.2 * Math.sin(t * 9);
+      if (e.stage === 3) { for (const s of [-1, 1]) ngon(GLOW, e.x + s * 2.7, e.y + 0.4, 1.1, 8, 0, FIRE, 0.5 * throb); continue; }
+      for (let i = 0; i < 3; i++) { const a = DOWN + (i + 0.5 - e.turn) * TAU / 3; ngon(GLOW, e.x + Math.cos(a) * 6.6, e.y + Math.sin(a) * 6.6, 1.5 + e.lift * 0.3, 10, 0, FIRE, 0.5 * throb); }
+      const front = e.y - CITADEL.R;
+      if (e.stage === 1 && !e.shift) {
+        const k = e.doors || clamp((e.cycle - 1.4) / 0.8, 0, 1);
+        for (const s of [-1, 1]) ngon(GLOW, e.x + s * 2.2, front - 0.6, 1.7, 6, 0, AMBER, 0.45 * k);
+      }
+      if (e.stage === 2 && !e.shift) VENTS.forEach((x, i) => {
+        const h = e.heat[i], k = h > 1.4 ? 1 - (h - 1.4) / 1.3 : h / 1.4;
+        ngon(GLOW, e.x + x, front - 0.4, 1.5 + k * 0.8, 8, 0, FIRE, 0.25 + 0.65 * k);
+      });
     }
     // Bubbles show where a submarine is about to come up.
     for (const e of S.enemies) {
@@ -1489,10 +1668,11 @@ Z.game = (() => {
         ngon(NORMAL, k.x, k.y, 0.4, 4, t * 2, GOLD);
         continue;
       }
-      const r = 1.15 + Math.sin(t * 6) * 0.06;
+      const prize = k.kind === 'twinlaser' || k.kind === 'superbomb', r = (prize ? 1.6 : 1.15) + Math.sin(t * 6) * 0.06;
+      if (prize) ngon(GLOW, k.x, k.y, 2.6 + Math.sin(t * 6) * 0.3, 12, t, GOLD, 0.45);
       ngon(NORMAL, k.x, k.y, r + 0.32, 6, t * 0.8, INK);
       ngon(NORMAL, k.x, k.y, r + 0.12, 6, t * 0.8, WHITE);
-      ngon(NORMAL, k.x, k.y, r, 6, t * 0.8, Z.rgb('#12924f'));
+      ngon(NORMAL, k.x, k.y, r, 6, t * 0.8, Z.rgb(prize ? '#b8480f' : '#12924f'));
       ICONS[k.kind](k.x, k.y);
     }
 
@@ -1528,16 +1708,19 @@ Z.game = (() => {
       if (!burning(p)) {
         const k = 1 - (p.lasing - burn) / charge;
         ngon(GLOW, p.x, nose, 0.3 + k * 1.1, 10, t * 9, c, 0.7);
-        ngon(NORMAL, p.x, nose, 0.15 + k * 0.45, 8, -t * 9, WHITE);
+        for (const x of beamsOf(p)) ngon(NORMAL, x, nose, 0.15 + k * 0.45, 8, -t * 9, WHITE);
         ring(GLOW, p.x, nose, 3.2 * (1 - k), 3.2 * (1 - k) + 0.25, 12, 0, c, 0.8);
       } else {
-        const w = width * Math.min(1, p.lasing * 7, (burn - p.lasing) * 12 + 0.3) * (calm ? 1 : 0.94 + 0.06 * Math.sin(t * 60)), len = Math.max(0.1, p.reach - nose), y = nose + len / 2, up = Math.PI / 2;
-        bar(GLOW, p.x, y, len, w * 1.9, up, c, 0.2);
-        bar(NORMAL, p.x, y, len, w + 0.3, up, INK, 0.45);
-        bar(NORMAL, p.x, y, len, w, up, c);
-        bar(NORMAL, p.x, y, len, w * 0.55, up, WHITE);
-        ngon(NORMAL, p.x, nose + 0.35, w * 0.5, 10, t * 6, WHITE);
-        if (p.reach < view.top) { ngon(GLOW, p.x, p.reach, w * 1.1, 10, t * 8, c, 0.6); ngon(NORMAL, p.x, p.reach, w * 0.6, 8, -t * 8, WHITE); }
+        const w = width * Math.min(1, p.lasing * 7, (burn - p.lasing) * 12 + 0.3) * (calm ? 1 : 0.94 + 0.06 * Math.sin(t * 60)), up = Math.PI / 2;
+        beamsOf(p).forEach((x, i) => {
+          const reach = p.reach[i] ?? nose, len = Math.max(0.1, reach - nose), y = nose + len / 2;
+          bar(GLOW, x, y, len, w * 1.9, up, c, 0.2);
+          bar(NORMAL, x, y, len, w + 0.3, up, INK, 0.45);
+          bar(NORMAL, x, y, len, w, up, c);
+          bar(NORMAL, x, y, len, w * 0.55, up, WHITE);
+          ngon(NORMAL, x, nose + 0.35, w * 0.5, 10, t * 6, WHITE);
+          if (reach < view.top) { ngon(GLOW, x, reach, w * 1.1, 10, t * 8, c, 0.6); ngon(NORMAL, x, reach, w * 0.6, 8, -t * 8, WHITE); }
+        });
       }
     }
     if (alive) {
@@ -1585,17 +1768,18 @@ Z.game = (() => {
 
     for (const b of S.beams) {
       if (b.x === undefined) continue;
+      const HUE = b.heat ? FIRE : HOT, CORE = b.heat ? PALE : WHITE;
       const len = b.len, cx = b.x + Math.cos(b.angle) * len / 2, cy = b.y + Math.sin(b.angle) * len / 2;
       if (b.t < b.warn) {
         const k = b.t / b.warn;
-        bar(NORMAL, cx, cy, len, b.width * (1 - k * 0.6), b.angle, HOT, 0.16);
+        bar(NORMAL, cx, cy, len, b.width * (1 - k * (b.heat ? 0 : 0.6)), b.angle, HUE, b.heat ? 0.12 + 0.16 * k : 0.16);
         bar(NORMAL, cx, cy, len, 0.12, b.angle, WHITE, 0.4 + 0.5 * k);
       } else {
         const w = b.width * Math.min(1, (b.warn + b.life - b.t) * 6, (b.t - b.warn) * 14 + 0.3);
         bar(NORMAL, cx, cy, len, w + 0.35, b.angle, INK, 0.7);
-        bar(NORMAL, cx, cy, len, w, b.angle, HOT);
-        bar(NORMAL, cx, cy, len, w * 0.45, b.angle, WHITE);
-        bar(GLOW, cx, cy, len, w * 2.4, b.angle, HOT, 0.22);
+        bar(NORMAL, cx, cy, len, w, b.angle, HUE);
+        bar(NORMAL, cx, cy, len, w * 0.45, b.angle, CORE);
+        bar(GLOW, cx, cy, len, w * (b.heat ? 1.6 : 2.4), b.angle, HUE, 0.22);
       }
     }
 

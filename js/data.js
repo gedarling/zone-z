@@ -83,7 +83,10 @@ Z.WING = [null, [[0.22, 3]], [[0.22, 5]], [[0.2, 5], [0.42, 5]]];
 Z.MISSILE = [null, { n: 2, every: 1.6, dmg: 18 }, { n: 2, every: 1.05, dmg: 22 }, { n: 4, every: 1.15, dmg: 24 }];
 
 // Big laser. recharge: seconds from one shot to the next, by level. dps: damage per second.
-Z.LASER = { recharge: [0, 20, 15, 10], charge: 0.3, burn: 1.2, width: 2.2, dps: 260 };
+// twin: how far each beam of the twin laser is from the middle.
+Z.LASER = { recharge: [0, 20, 15, 10], charge: 0.3, burn: 1.2, width: 2.2, dps: 260, twin: 1.75 };
+// Bomb damage to bosses and to everything else. Super bombs also burn off bullets for a while.
+Z.BOMB = { boss: 220, rest: 130, superBoss: 800, superRest: 400, burn: 2 };
 
 // ---- Enemies ---------------------------------------------------------------
 // r: hit radius. value: credits. drop: chance weight towards the next power-up.
@@ -132,7 +135,10 @@ Z.ENEMIES = {
   // A flying wing that launches fighters from two bays.
   albatross: { hp: 9200, r: 2, value: 3400, boss: 'Albatross', circles: [[0, 1.7, 1.6], [0, -0.7, 1.6], [-2.8, 0.5, 1.6], [2.8, 0.5, 1.6], [-5.4, -0.8, 1.5], [5.4, -0.8, 1.5], [-7.9, -2.2, 1.2], [7.9, -2.2, 1.2]] },
   blackout: { hp: 8800, r: 2, value: 3600, boss: 'Blackout', circles: [[-3.2, 2.8, 1.5], [3.2, 2.8, 1.5], [-3.2, 0, 1.7], [3.2, 0, 1.7], [-3.2, -3, 1.4], [3.2, -3, 1.4], [0, 0, 1.7]] },
-  zenith: { hp: 11000, r: 2, value: 4000, boss: 'Zenith', circles: [[0, 2, 1.4], [0, -0.8, 1.6], [-3, -0.6, 1.3], [3, -0.6, 1.3], [-5.6, -2.2, 1.2], [5.6, -2.2, 1.2]] },
+  // A flying fortress in four sections, one for each phase. `floors` is how much health is
+  // left when the hangar and then the furnace are finished. Its guns have health of their own.
+  citadel: { hp: 12000, r: 2, value: 5000, boss: 'Citadel', floors: [1, 0.72, 0.38, 0] },
+  citadelGun: { hp: 500, r: 1.6, value: 250, drop: 0.3, sea: true, part: true },
 };
 
 // ---- Zone-building helpers -------------------------------------------------
@@ -545,7 +551,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Zone Z', theme: 'fortress', tier: 2, seed: 14, scroll: 10, length: 1200, root: 41, boss: 'zenith',
+    name: 'Zone Z', theme: 'fortress', tier: 2, seed: 14, scroll: 10, length: 1200, root: 41, boss: 'citadel',
     brief: 'The fortress itself. Its generators sit in the trench. Knock them out on the way in.',
     target: { kind: 'generator', need: 6, label: 'Destroy 6 generators', reward: 3000 },
     reward: 6000,
