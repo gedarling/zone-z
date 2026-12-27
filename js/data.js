@@ -111,6 +111,10 @@ Z.ENEMIES = {
   // Ships live on the water. A submarine can only be hit while it is up.
   submarine: { hp: 60, r: 1.35, value: 140, drop: 0.2, ground: true, sea: true },
   freighter: { hp: 75, r: 1.2, value: 130, drop: 0.12, ground: true, sea: true, salvage: 4 },
+  // Flies low, just over the clouds, so it can only be hit from low flight.
+  raider: { hp: 42, r: 1.15, value: 110, drop: 0.14, low: true, salvage: 2 },
+  // Mines on balloons, strung together with live wire. Popping one cuts the wires on it.
+  balloon: { hp: 26, r: 0.95, value: 35, drop: 0.05 },
   relay: { hp: 60, r: 1.4, value: 120, drop: 0.12, ground: true, salvage: 4 },
   depot: { hp: 45, r: 1.4, value: 100, drop: 0.1, ground: true, salvage: 3 },
   generator: { hp: 80, r: 1.4, value: 140, drop: 0.15, ground: true, salvage: 4 },
@@ -125,6 +129,8 @@ Z.ENEMIES = {
   hydraLaser: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true, circles: [[0, 1.6, 1.3], [0, -0.8, 1.7]] },
   hydraMissile: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true },
   hydraFan: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true },
+  // A flying wing that launches fighters from two bays.
+  albatross: { hp: 9200, r: 2, value: 3400, boss: 'Albatross', circles: [[0, 1.7, 1.6], [0, -0.7, 1.6], [-2.8, 0.5, 1.6], [2.8, 0.5, 1.6], [-5.4, -0.8, 1.5], [5.4, -0.8, 1.5], [-7.9, -2.2, 1.2], [7.9, -2.2, 1.2]] },
   blackout: { hp: 8800, r: 2, value: 3600, boss: 'Blackout', circles: [[-3.2, 2.8, 1.5], [3.2, 2.8, 1.5], [-3.2, 0, 1.7], [3.2, 0, 1.7], [-3.2, -3, 1.4], [3.2, -3, 1.4], [0, 0, 1.7]] },
   zenith: { hp: 11000, r: 2, value: 4000, boss: 'Zenith', circles: [[0, 2, 1.4], [0, -0.8, 1.6], [-3, -0.6, 1.3], [3, -0.6, 1.3], [-5.6, -2.2, 1.2], [5.6, -2.2, 1.2]] },
 };
@@ -397,6 +403,75 @@ Z.LEVELS = [
       // ground forces
       .stream(82, 'tank', 4, 3, 4).one(172, 'sam', 3).stream(270, 'tank', -5, 3, 4).one(345, 'sam', -3).stream(450, 'tank', 3, 4, 4)
       .one(570, 'sam', 0).stream(650, 'tank', 5, 3, 4).one(755, 'sam', -5).stream(808, 'tank', 0, 3, 4).one(890, 'sam', 3).stream(935, 'tank', -4, 4, 4).one(1030, 'sam', 0)
+      .list,
+  },
+  // ==========================================================================
+  {
+    name: 'Cloudbreak', theme: 'clouds', tier: 1.6, seed: 9, scroll: 9.8, length: 1130, root: 48, boss: 'albatross',
+    brief: 'Raiders skim the cloud tops. Drop down after them, and shoot out the balloons to cut their wires.',
+    target: { kind: 'raider', need: 15, label: 'Shoot down 15 raiders', reward: 2600 },
+    reward: 5000,
+    palette: {
+      clear: '#4a3a63', fog: '#6a4a70', line: '#2c1d36',
+      top: ['#d6c9c4', '#dfd3ce', '#ccbeba'], rock: ['#94859a', '#9d8ea3', '#8a7b91'], ground: ['#a97688', '#af7c8d', '#a47083'],
+      wall: ['#ffc56b', '#d0644f', '#5c2a55'], rim: '#fff6dc', accent: ['#b27f8b', '#b78590'], billow: ['#c48c8c', '#ca9290', '#be8688'], raised: ['#e2ad97', '#e7b49d'], water: ['#51457a', '#54487e', '#4e4277'],
+      lamps: ['#fff0b8', '#ffd98a', '#ffffff'],
+    },
+    land: [[0, 0], [80, 0.08], [250, 0.12], [285, 0.42], [390, 0.4], [425, 0.03], [570, 0.14], [745, 0.14], [780, 0.48], [890, 0.45], [925, 0.05], [1105, 0]],
+    script: script()
+      .stream(25, 'dart', 7, 5, 4, { turn: -1 }).line(42, 'raider', [-4, 4])
+      .one(62, 'hornet', 0, { gift: 'power' })
+      .one(80, 'balloon', -3, { chain: 2, span: 6 })
+      .line(96, 'wasp', [-8, 0, 8])
+      .one(112, 'raider', 5)
+      // first cloud sea
+      .one(130, 'balloon', 4, { chain: 3, span: 5 })
+      .stream(142, 'viper', -3, 6, 4, { amp: 5 })
+      .line(168, 'raider', [-6, 0])
+      .one(188, 'lancer', 4).one(196, 'hornet', -5)
+      .one(214, 'balloon', 0, { chain: 2, span: 7 })
+      .stream(222, 'dart', -8, 5, 4, { turn: 1 })
+      .one(240, 'raider', 4)
+      .one(256, 'hammer', 0, { gift: 'repair' })
+      // first peaks
+      .line(294, 'raider', [-3, 3])
+      .line(316, 'wasp', [-4, 0, 4])
+      .one(334, 'balloon', 0, { chain: 2, span: 5 })
+      .stream(346, 'viper', 0, 5, 4, { amp: 3 })
+      .one(376, 'raider', 0)
+      .one(404, 'hornet', 0, { gift: 'shield' })
+      // open sky
+      .one(440, 'pinwheel', -5).one(440, 'pinwheel', 5, { gift: 'drones' })
+      .line(456, 'raider', [-7, 0, 7])
+      .stream(476, 'dart', -9, 6, 3, { turn: 1 }).stream(484, 'dart', 9, 6, 3, { turn: -1 })
+      .one(510, 'balloon', -4, { chain: 3, span: 5 }).one(526, 'balloon', 5, { chain: 2, span: 6 })
+      .one(540, 'lancer', 0).line(552, 'raider', [-6, 6])
+      // second cloud sea
+      .line(582, 'dart', [-8, -3, 3, 8])
+      .one(598, 'hammer', 5, { gift: 'power' })
+      .one(612, 'raider', -4)
+      .stream(626, 'viper', 0, 7, 4, { amp: 7 })
+      .one(652, 'balloon', 0, { chain: 4, span: 5 })
+      .line(670, 'raider', [-3, 5])
+      .line(690, 'wasp', [-9, -5, 0, 5, 9])
+      .one(712, 'hornet', -5).one(712, 'lancer', 5, { gift: 'repair' })
+      .one(738, 'balloon', -3, { chain: 2, span: 7 })
+      // second peaks
+      .line(788, 'raider', [-3, 3])
+      .stream(800, 'viper', 0, 5, 4, { amp: 2.5 })
+      .line(826, 'wasp', [-4, 0, 4])
+      .one(844, 'balloon', 0, { chain: 2, span: 5 })
+      .one(860, 'raider', 1)
+      .one(884, 'hornet', 0, { gift: 'bomb' })
+      // last stretch
+      .one(930, 'pinwheel', 0).one(934, 'hammer', -6, { gift: 'shield' })
+      .line(952, 'raider', [-6, 0, 6])
+      .stream(968, 'dart', -8, 6, 3, { turn: 1 }).stream(976, 'dart', 8, 6, 3, { turn: -1 })
+      .one(1000, 'balloon', 3, { chain: 3, span: 5 })
+      .line(1016, 'wasp', [-7, 0, 7]).one(1024, 'raider', -4)
+      .one(1044, 'lancer', 0).one(1050, 'hornet', 6, { gift: 'power' })
+      .stream(1064, 'viper', 0, 6, 4, { amp: 6 })
+      .one(1096, 'hornet', 0, { gift: 'repair' })
       .list,
   },
   // ==========================================================================

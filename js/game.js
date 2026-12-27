@@ -65,7 +65,7 @@ Z.game = (() => {
     });
     return out;
   }
-  const PAIRED = ['dart', 'viper', 'wasp', 'mine', 'turret', 'tank', 'lasertank', 'sam', 'flak'];
+  const PAIRED = ['dart', 'viper', 'wasp', 'mine', 'balloon', 'turret', 'tank', 'lasertank', 'sam', 'flak'];
 
   // ==== Escort drones =======================================================
   // Bought weapons fly alongside as drones. `slot` is the place each one keeps,
@@ -343,14 +343,15 @@ Z.game = (() => {
       e.yaw = 0;
       place(e);
     }
-    if (['dart', 'viper', 'wasp', 'mine', 'transport'].includes(type) && opts.Y) {
+    if (['dart', 'viper', 'wasp', 'mine', 'transport', 'raider'].includes(type) && opts.Y) {
       const way = S.terrain.airway(x, opts.Y, type === 'viper' ? opts.amp || 4 : 0);
       e.x = e.x0 = way.x;
       if (type === 'viper') e.amp = way.sway;
     }
     S.enemies.push(e);
-    if (info.ground && !S.hinted) { S.hinted = true; S.hooks.hint(); }
-    if (!info.boss && !info.part && !['missile', 'mine'].includes(type)) S.spawned++;
+    if (type === 'raider') Object.assign(e, { sunk: 1, under: true, hold: opts.hold ?? rand(4, 9.5) });
+    if (down(e) && !info.boss && !S.hinted) { S.hinted = true; S.hooks.hint(); }
+    if (counts(e)) S.spawned++;
     return e;
   }
 
@@ -362,8 +363,10 @@ Z.game = (() => {
   }
 
   const onScreen = e => e.y < view.top - 0.5 && e.y > -FH && Math.abs(e.x) < FW + 1.5;
-  // Things on the ground or the water can only be hit from low flight. Submerged ones can't be hit at all.
-  const down = e => !!(e.info.ground || e.info.sea);
+  // Which kills go towards the tally. Fighters a boss launches are left out.
+  const counts = e => !e.info.boss && !e.info.part && !e.launched && !['missile', 'mine', 'balloon'].includes(e.type);
+  // Things on the ground, the water or low over the clouds can only be hit from low flight. Submerged ones can't be hit at all.
+  const down = e => !!(e.info.ground || e.info.sea || e.info.low);
   const sameLevel = (e, low) => !e.under && down(e) === !!low;
   const targetable = (e, low) => onScreen(e) && e.type !== 'missile' && !e.locked && sameLevel(e, low);
 
@@ -436,6 +439,17 @@ Z.game = (() => {
     spark(x, y, 6 + size * 5, WHITE, 4 + size * 3, 0.25 + size * 0.1, 0.6);
     pulse(x, y, 1.5 + size * 1.6, WHITE, 0.5);
     sfx('splash');
+  }
+
+  // A row of balloons with a wire from each to the next.
+  function string(x, y, n, span) {
+    const half = span * (n - 1) / 2, cx = clamp(x, Math.min(0, half + 1.2 - FW), Math.max(0, FW - half - 1.2));
+    let last = null;
+    for (let i = 0; i < n; i++) {
+      const e = spawn('balloon', cx - half + i * span, y);
+      if (last) last.link = e;
+      last = e;
+    }
   }
 
   const BRAINS = {
@@ -520,6 +534,31 @@ Z.game = (() => {
       e.x = e.x0 + Math.sin(e.t * 0.7) * 2.5;
       e.roll = Math.cos(e.t * 0.7) * 0.15;
       if (e.y > -4 && every(e, 'mine', 2.3, dt, 1.8)) spawn('mine', e.x, e.y + 2.5);
+    },
+    // Comes up out of the clouds, holds ahead of you firing bursts, then drops back in.
+    raider(e, dt) {
+      const T = S.terrain, away = e.t > (e.launched ? 7 : 8.5);
+      e.sunk = clamp(e.sunk + (away ? dt : -dt) * 1.3, 0, 1);
+      e.under = e.sunk > 0.4;
+      if (away && e.sunk === 1) { e.gone = true; return; }
+      let tx = e.x0 + Math.sin(e.t * 0.9 + e.seed) * 3.5;
+      for (const ahead of [0, 4, 8, 12, 16]) { // steer round whatever sticks up through the clouds
+        const Y = e.y + S.dist + ahead;
+        if (T.hit(e.x, Y, 1.6) || T.hit(tx, Y, 1.6)) { tx = T.nearestRoute(e.x, Y); break; }
+      }
+      tx = clamp(tx, 1.5 - FW, FW - 1.5);
+      e.vx += (clamp((tx - e.x) * 2.2, -13, 13) - e.vx) * Math.min(1, dt * 5);
+      e.x += e.vx * dt;
+      e.y += (e.hold - e.y) * Math.min(1, dt * 1.6);
+      e.roll = clamp(e.vx * 0.07, -0.6, 0.6);
+      if (e.under || away) return;
+      if (every(e, 'burst', 2.3, dt, 0.9)) e.left = 3;
+      if (e.left && every(e, 'gun', 0.15, dt, 0)) { e.left--; shoot(e.x, e.y - 1.2, aim(e), 10); }
+    },
+    balloon(e, dt) {
+      e.y -= 5.2 * dt;
+      e.x = e.x0 + Math.sin(e.t * 0.9) * 0.8;
+      e.yaw = Math.PI + Math.sin(e.t * 1.3 + e.seed) * 0.2;
     },
     // Arms when you come close; shooting it is always safe.
     mine(e, dt) {
@@ -752,6 +791,46 @@ Z.game = (() => {
       if (every(e, 'fan', 1.8, dt * (1 + 0.3 * headsDown()), 1.2)) fan(e.x, e.y - 2.6, aim(e), 5, 0.18, 9.5);
       if (headsDown() > 1 && every(e, 'ring', 2, dt, 1)) burst(e.x, e.y, 14, 6.8, e.fight);
     },
+    // Sends fighters out of its bays. From half health they come at both heights, with balloons.
+    albatross(e, dt) {
+      if (!bossEntry(e, dt, 10)) return;
+      const p = S.player, stage = e.hp > e.maxHp * 0.5 ? 0 : 1, out = type => S.enemies.filter(o => o.launched && o.type === type && !o.gone).length;
+      if (stage !== e.stage) {
+        if (e.stage !== undefined) {
+          S.shots.length = 0;
+          explode(e.x, e.y, 3);
+          S.shake = 1;
+          S.hooks.banner('All wings launching', 'High and low');
+        }
+        e.stage = stage;
+        e.clock = {};
+        e.bay = 0;
+      }
+      e.x = Math.sin(e.fight * 0.42) * (2 + 8 * (WIDE - 1));
+      e.y = 10 + Math.sin(e.fight * 0.8) * 0.5;
+      e.roll = Math.cos(e.fight * 0.42) * 0.08;
+      // The bays light up for a moment, then the fighters come out.
+      if (every(e, 'launch', stage ? 4.6 : 4.2, dt, 1)) { e.bay = 0.7; sfx('charge'); }
+      if (e.bay > 0 && (e.bay -= dt) <= 0) {
+        e.wave = (e.wave || 0) + 1;
+        const low = stage && e.wave % 2 && out('raider') < 2;
+        for (const s of [-1, 1]) {
+          const x = e.x + s * 3.7;
+          if (low) spawn('raider', x, e.y, { launched: true, hold: 3 + s * 1.5 });
+          else if (stage) { if (out('wasp') < 4) spawn('wasp', x, e.y - 1, { launched: true }); }
+          else for (const k of [0, 1]) spawn('dart', x + s * k * 1.6, e.y - 1 + k * 1.6, { launched: true, turn: -s });
+          pulse(x, e.y, 2.4, WHITE);
+        }
+        sfx('missile');
+      }
+      if (every(e, 'fan', stage ? 2 : 2.3, dt, 1.8)) fan(e.x, e.y - 3.6, Math.atan2(p.y - e.y + 3.6, p.x - e.x), 5, 0.19, 9.4);
+      if (!stage) {
+        if (e.fight % 8 > 4 && every(e, 'pair', 0.34, dt, 0.2)) for (const s of [-1, 1]) shoot(e.x + s * 8.4, e.y + 1.4, DOWN + s * Math.sin(e.fight * 2) * 0.45, 9.5);
+        return;
+      }
+      if (every(e, 'ring', 2.6, dt, 1.2)) burst(e.x, e.y, 15, 6.6, e.fight);
+      if (every(e, 'string', 8, dt, 3)) string(clamp(p.x, 6 - FW, FW - 6), view.top + 2, 3, 4.5);
+    },
     // Searchlights call down flak. At half health it cuts the city's power and hunts you.
     blackout(e, dt) {
       if (!bossEntry(e, dt, 9)) return;
@@ -961,18 +1040,18 @@ Z.game = (() => {
       return;
     }
     S.beams = S.beams.filter(b => b.e !== e);
-    earn(info.value);
-    if (!info.part && !['missile', 'mine'].includes(e.type)) {
+    earn(e.launched ? 10 : info.value); // a boss is not a bank
+    if (counts(e)) {
       S.killed++;
       if (S.phase !== 'dead') S.player.armor = Math.min(S.player.maxArmor, S.player.armor + 0.5 * S.up('repair'));
     }
-    if (e.type === S.level.target.kind) {
+    if (e.type === S.level.target.kind && !e.launched) {
       S.targets++;
       if (S.targets === S.level.target.need) S.hooks.banner('Objective complete', S.level.target.label);
     }
     if (e.type === 'gunmount') { e.parent.smoke.push(MOUNTS[e.slot]); S.shake = Math.max(S.shake, 0.8); }
     explode(e.x, e.y, clamp(info.r * 1.1, 0.7, 3));
-    for (let i = 0; i < (info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
+    for (let i = 0; i < (e.launched ? 0 : info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
     if (e.gift) drop(e.gift, e.x, e.y);
     else {
       S.luck += info.drop * (1 + 0.25 * S.up('beacon'));
@@ -1056,7 +1135,10 @@ Z.game = (() => {
       const arriving = S.queue.filter(due);
       if (arriving.length) {
         S.queue = S.queue.filter(s => !due(s));
-        for (const { type, x, ...opts } of arriving) spawn(type, x, view.top + 2, opts);
+        for (const { type, x, ...opts } of arriving) {
+          if (opts.chain) string(S.terrain.airway(x, opts.Y, opts.span * (opts.chain - 1) / 2).x, view.top + 2, opts.chain, opts.span);
+          else spawn(type, x, view.top + 2, opts);
+        }
       }
       if (S.dist >= S.level.length && !S.enemies.some(e => !e.info.ground && e.type !== 'mine')) {
         S.phase = 'boss';
@@ -1079,7 +1161,7 @@ Z.game = (() => {
       if (e.info.ground) place(e);
       if (S.phase !== 'won') BRAINS[e.type](e, dt);
       if (e.y < view.bottom - 5 || (e.dive && e.y > view.top + 3) || (e.t > 2 && !e.info.ground && !e.info.boss && (Math.abs(e.x) > view.halfW + 4 && Math.abs(e.x) > FW + 8))) e.gone = true;
-      if (!e.gone && !down(e) && (!p.low || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
+      if (!e.gone && !e.info.ground && !e.info.sea && !e.under && (!!e.info.low === p.low || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
         if (e.type === 'missile') { hurt(20 * impact()); explode(e.x, e.y, 0.7); e.gone = true; }
         else if (hurt(25 * impact())) { if (!e.info.boss && !e.locked) damage(e, 150); }
       }
@@ -1171,6 +1253,13 @@ Z.game = (() => {
       if (rx * ux + ry * uy > 0 && rx * ux + ry * uy < b.len && Math.abs(rx * uy - ry * ux) < b.width / 2 + 0.4) hurt(pain * 1.7);
     }
 
+    // Live wires between balloons
+    for (const e of S.enemies) {
+      if (!e.link || e.gone || e.link.gone || S.phase === 'won') { e.link = null; continue; }
+      const dx = e.link.x - e.x, dy = e.link.y - e.y, k = clamp(((p.x - e.x) * dx + (p.y - e.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      if (Math.hypot(e.x + dx * k - p.x, e.y + dy * k - p.y) < 0.6) hurt(pain * 1.4);
+    }
+
     // Blackout's power cut, over when it goes down.
     S.dark = clamp(S.dark + (S.phase === 'boss' && S.boss.type === 'blackout' && S.boss.stage ? dt / 1.8 : -dt / 1.2), 0, 1);
 
@@ -1242,10 +1331,10 @@ Z.game = (() => {
 
   // Something on the water at (x, y) on the flight plane, `up` above the surface. It is
   // drawn larger to make up for the distance, so its size on screen is its real size.
-  function afloat(mesh, x, y, up, yaw, scale, { flash = 0, pitch = 0, tint = null, alpha = 1 } = {}) {
+  function afloat(mesh, x, y, up, yaw, scale, { flash = 0, pitch = 0, roll = 0, tint = null, alpha = 1 } = {}) {
     const z = S.terrain.SEA + up, k = (CAM - z) / CAM, wx = view.camX + (x - view.camX) * k, wy = view.camY + (y - view.camY) * k - z * Z.TILT;
     if (tint) Z.gl.draw(M(mesh), Z.gl.matrix(wx, wy, z, yaw, 0, scale * k, 0, 0.01), tint, alpha);
-    else solid(M(mesh), wx, wy, z, yaw, 0, scale * k, flash, pitch);
+    else solid(M(mesh), wx, wy, z, yaw, roll, scale * k, flash, pitch);
   }
   const M = name => Z.models.list[name], FOAM = [...WHITE, 1], DEEP = [0.01, 0.07, 0.09, 1];
   function drawDreadnought(e) {
@@ -1283,10 +1372,12 @@ Z.game = (() => {
     const alive = S.phase !== 'dead';
     // Shadows and ground targets share depth with the terrain, so walls hide them.
     for (const e of S.enemies) if (!down(e)) for (const b of bodies(e)) shadow(M[b.mesh], b.x, b.y, e.yaw, e.roll, e.scale);
+    for (const e of S.enemies) if (e.info.low) shadow(M[e.type], e.x, e.y, e.yaw, e.roll, 0.85, 0.35);
     for (const d of S.debris) shadow(M[d.mesh], ...seen(d), d.yaw, d.roll, 1, Math.max(0, 1 + d.z / 10));
     if (alive) shadow(M.player, p.x, p.y, 0, p.roll, bodyScale(p), 1 - 0.72 * p.depth);
     Z.gl.fog([0, 0, 0], 0);
     for (const e of S.enemies) {
+      if (e.info.low) afloat(e.type, e.x, e.y, 6.2 - 5.4 * e.sunk, e.yaw, 0.95, { flash: e.flash, roll: e.roll });
       if (e.type === 'dreadnought') drawDreadnought(e);
       if (e.type === 'gunmount') {
         afloat('gunmount', e.x, e.y, 1.2, 0, 1, { flash: e.flash });
@@ -1344,6 +1435,26 @@ Z.game = (() => {
   function drawEffects(alive, calm) {
     const p = S.player, t = S.time;
 
+    // Wires crackle between balloons.
+    for (const e of S.enemies) {
+      if (!e.link) continue;
+      const n = 9, dx = e.link.x - e.x, dy = e.link.y - e.y, len = Math.hypot(dx, dy) || 1, at = [];
+      for (let i = 0; i <= n; i++) {
+        const wild = i % n ? (Z.hash(i, calm ? 0 : Math.floor(t * 18), Math.floor(e.seed * 99)) - 0.5) * 0.95 : 0;
+        at.push([e.x + dx * i / n - dy / len * wild, e.y + dy * i / n + dx / len * wild]);
+      }
+      for (const [w, c, layer, k] of [[0.42, INK, NORMAL, 0.8], [0.24, HOT, NORMAL, 1], [0.1, WHITE, NORMAL, 1], [0.8, HOT, GLOW, 0.25]]) {
+        for (let i = 0; i < n; i++) {
+          const [x, y] = at[i], [u, v] = at[i + 1];
+          bar(layer, (x + u) / 2, (y + v) / 2, Math.hypot(u - x, v - y) + 0.08, w, Math.atan2(v - y, u - x), c, k);
+        }
+      }
+    }
+    // Albatross's bays light up before a launch.
+    for (const e of S.enemies) if (e.type === 'albatross' && e.bay > 0) for (const s of [-1, 1]) {
+      const k = 1 - e.bay / 0.7;
+      ngon(GLOW, e.x + s * 3.7, e.y + 0.35, 1.5 + k * 0.6, 6, 0, AMBER, 0.3 + 0.6 * k);
+    }
     // Bubbles show where a submarine is about to come up.
     for (const e of S.enemies) {
       if (!e.under || !(e.wait > 0) || e.wait > 1.3 || !onScreen(e)) continue;

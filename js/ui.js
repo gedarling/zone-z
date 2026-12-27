@@ -4,7 +4,7 @@
 Z.save = (() => {
   const KEY = 'zone-z-save';
   // upgrades: level of each step. picks: the chosen side of each fork.
-  const fresh = () => ({ version: 5, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, sound: true, autofire: true });
+  const fresh = () => ({ version: 6, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, sound: true, autofire: true });
   let data = fresh();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
@@ -14,6 +14,7 @@ Z.save = (() => {
       if (!(saved.version >= 3)) makeRoom(saved, 2); // Emerald Basin
       if (!(saved.version >= 4)) makeRoom(saved, 3); // Midnight Mile
       if (!(saved.version >= 5)) makeRoom(saved, 2); // Breakwater
+      if (!(saved.version >= 6)) makeRoom(saved, 4); // Cloudbreak
       data.credits = whole(saved.credits, 9999999);
       data.unlocked = Math.max(1, whole(saved.unlocked, Z.LEVELS.length));
       for (const u of Z.UPGRADES) {
@@ -260,7 +261,7 @@ Z.ui = (() => {
     set('shield', Math.min(1, Math.round(p.shield / p.maxShield * 100) / 100), width('shield'));
     set('armor', Math.round(p.armor / p.maxArmor * 100) / 100, v => { width('armor')(v); document.querySelector('.armor').classList.toggle('low', v < 0.3); });
     set('credits', S.credits, v => { $('credits').textContent = money(v); });
-    const T = S.level.target, noun = { depot: 'Depots', transport: 'Supply planes', freighter: 'Supply ships', relay: 'Relays', searchlight: 'Searchlights', generator: 'Generators' }[T.kind];
+    const T = S.level.target, noun = { depot: 'Depots', transport: 'Supply planes', freighter: 'Supply ships', relay: 'Relays', raider: 'Raiders', searchlight: 'Searchlights', generator: 'Generators' }[T.kind];
     set('target', `${noun} ${Math.min(S.targets, T.need)} of ${T.need}`, v => { $('target').textContent = v; });
     set('bombs', p.bombs, v => {
       $('bombs').textContent = v;

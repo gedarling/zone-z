@@ -81,7 +81,7 @@
     Z.game.start(Z.ui.zone, Z.save.loadout(), {
       banner: Z.ui.banner,
       toast: Z.ui.toast,
-      hint: () => Z.ui.toast(touch.matches ? 'Tap the arrow to fly low and hit ground targets' : 'Press E to fly low and hit ground targets', 4000),
+      hint: () => Z.ui.toast(touch.matches ? 'Tap the arrow to fly low and hit what is below' : 'Press E to fly low and hit what is below', 4000),
       end(result) {
         Z.sound.music(0);
         mode = 'result';

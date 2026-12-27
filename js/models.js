@@ -176,6 +176,15 @@ Z.models = (() => {
     m.generator = pad().prism(4, 1.1, 0.1, 0.8, '#ffd23f', { side: '#a87a0c' })
       .prism(4, 0.55, 0.7, 1.5, WHITE, { rot: 0.785, side: '#ff9a2e' }).done();
 
+    // Low flyers are blue, so they stand apart from the warm colours up high.
+    m.raider = builder()
+      .wings([[0.2, 0.5], [1.5, -0.5], [1.6, -1.15], [0.95, -0.95], [0.2, -0.9]], 0, 0.25, '#3a66ff', { side: '#1a2c8c' })
+      .wings([[1.35, 0.35], [1.6, 0.35], [1.62, -1.1], [1.35, -1.0]], 0.1, 0.42, '#ffd23f', { side: '#a06f08' })
+      .spine([[1.7, 0.04, 0.1], [0.6, 0.36, 0.55], [-1.0, 0.32, 0.45], [-1.4, 0.15, 0.2]], '#6f92ff', 0, 0.05, '#2747cc')
+      .spine([[0.75, 0.03, 0.5], [0.35, 0.17, 0.72], [-0.15, 0.03, 0.55]], '#ffd23f', 0, 0.1).done();
+    m.balloon = builder()
+      .prism(10, 1.0, 0, 0.35, '#c22c28', { side: '#7d1b1b', inset: 0.95 }).prism(10, 0.95, 0.35, 0.95, '#ff5a4a', { side: '#d8382f', inset: 0.62 })
+      .prism(10, 0.59, 0.95, 1.15, WHITE, { side: '#ff8a7a', inset: 0.6 }).prism(4, 0.24, 1.15, 1.4, '#ffd23f').done();
     // ---- Ships
     m.wake = builder().sheets([[0.5, -1.2, 0], [1.0, -1.4, 0], [2.3, -5.6, 0], [1.9, -5.6, 0]], WHITE).sheets([[0, -2.6, 0], [0.3, -2.6, 0], [0.55, -6.2, 0], [0.25, -6.2, 0]], WHITE).done();
     m.submarine = builder()
@@ -242,6 +251,16 @@ Z.models = (() => {
       .spine([[1.6, 0.6, 0.6], [0.8, 0.95, 1.0], [-1.6, 0.8, 1.0], [-2.4, 0.3, 0.4]], '#c48aff', 0, 0.2, '#7a2fd6')
       .prism(6, 0.62, 0.9, 1.4, '#ffd23f', { side: '#a06f08' }).done();
     m.hydraClamp = builder().box(0, 0, 1.3, 1.7, -0.1, 0.35, DARK, { side: STEEL }).box(0, 0.35, 1.3, 0.35, 0.35, 0.5, '#ffd23f').box(0, -0.35, 1.3, 0.35, 0.35, 0.5, '#ffd23f').done();
+    // Albatross: one great wing, with a launch bay on either side.
+    m.albatross = builder()
+      .wings([[0, 3.6], [1.6, 2.4], [6.2, 0.6], [9.6, -2.0], [9.2, -3.6], [5.8, -2.0], [2.6, -1.9], [0, -2.9]], 0, 0.7, '#e0283f', { side: '#6e1026', inset: 0.92 })
+      .wings([[8.2, -1.4], [9.0, -2.1], [8.8, -3.0], [8.0, -2.6]], 0.6, 1.0, '#ffd23f', { side: '#a06f08' })
+      .wings([[6.0, 0.35], [6.6, 0.1], [6.5, -1.95], [5.9, -1.75]], 0.6, 0.95, WHITE, { side: '#c98b8b' })
+      .box(3.7, -0.35, 2.7, 2.1, 0.55, 0.95, WHITE, { side: '#c98b8b', inset: 0.95 }).box(-3.7, -0.35, 2.7, 2.1, 0.55, 0.95, WHITE, { side: '#c98b8b', inset: 0.95 })
+      .box(3.7, -0.35, 2.1, 1.5, 0.95, 1.05, DARK).box(-3.7, -0.35, 2.1, 1.5, 0.95, 1.05, DARK)
+      .prism(8, 0.62, 0.5, 1.2, DARK, { x: 1.55, y: -1.5, side: STEEL }).prism(8, 0.62, 0.5, 1.2, DARK, { x: -1.55, y: -1.5, side: STEEL })
+      .spine([[3.8, 0.1, 0.3], [2.4, 0.8, 1.2], [-1.2, 0.95, 1.4], [-3.0, 0.2, 0.4]], '#ff6b78', 0, 0.3, '#b81c34')
+      .spine([[2.9, 0.1, 1.0], [2.0, 0.45, 1.65], [1.0, 0.1, 1.5]], '#ffd23f', 0, 0.3, '#c98f12').done();
     // Blackout: a twin-hulled airship with a bridge slung between the hulls.
     const airship = builder()
       .wings([[0, 1.5], [6.4, 0.7], [6.4, -1.0], [0, -1.8]], 0, 0.45, STEEL, { side: DARK, inset: 0.92 })

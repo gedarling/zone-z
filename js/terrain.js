@@ -29,6 +29,8 @@ Z.THEMES = {
   city: { city: true },
   // Mostly open water, with a few rigs, moored carriers, islands and causeways.
   harbor: { harbor: true, road: 31 },
+  // A sea of cloud with gaps in it. Now and then a mountain top or a sky fortress comes through.
+  clouds: { clouds: true },
   // Bunkers, canals and a runway, the same on both sides.
   fortress: { mirror: true },
 };
@@ -99,7 +101,8 @@ Z.makeTerrain = level => {
   const wrap = (j, n) => ((j % n) + n) % n;
   // The city is a grid of lots, three cells by five, with a street on every side.
   // The harbor's lots are one cell longer, with water between them.
-  const plot = theme.city ? 6 : theme.harbor ? 7 : 0;
+  const plot = theme.city || theme.clouds ? 6 : theme.harbor ? 7 : 0;
+  const peak = (i, j) => !!theme.clouds && rnd(i >> 2, Math.floor(j / plot), 12) < 0.5; // a mountain rather than a fortress
   const lane = i => plot > 0 && wrap(i, 4) === 3, street = j => plot > 0 && wrap(j, plot) === plot - 1;
   const offshore = j => !!theme.harbor && mid(j) > level.length - 14; // the boss is a ship, and needs open sea
   const road = (i, j) => theme.city ? lane(i) || street(j) : !!theme.road && wrap(j, theme.road) === 5 && !offshore(j);
@@ -113,8 +116,9 @@ Z.makeTerrain = level => {
       if (thick < 0.9 && (a % 4 === 3 || ((j % 6) + 6) % 6 === 5)) return false;
       if (rnd(a >> 2, Math.floor(j / 6), 10) > thick * 0.85 + (thick >= 0.9 ? 0.15 : 0)) return false;
     } else if (plot) {
-      const thick = density(Y) + (theme.harbor ? 0.08 : 0.25) * outside;
+      const thick = density(Y) + (theme.harbor || theme.clouds ? 0.08 : 0.25) * outside;
       if (thick < 0.9 && (lane(i) || street(j))) return false;
+      if (peak(i, j) && noise(x / 5, Y / 5, 13) < 0.36) return false; // ragged edges
       if (rnd(i >> 2, Math.floor(j / plot), 10) > thick * 0.8 + (thick >= 0.9 ? 0.2 : 0)) return false;
     } else {
       const [gx, gy] = theme.grain, v = noise(x / gx, Y / gy, 10) * 0.7 + noise(x / gx * 2.2, Y / gy * 2.4, 11) * 0.3;
@@ -234,12 +238,14 @@ Z.makeTerrain = level => {
     if (theme.city || road(i, j) || runway(i, j)) return false;
     const x = mid(i), Y = mid(j);
     if (theme.harbor) return offshore(j) || noise(x / 10, Y / 12, 62) < 0.76;
+    if (theme.clouds) return noise(x / 11, Y / 8, 62) > 0.7; // a gap, with the land far below
     if (theme.river) return Math.abs(x - river(Y)) < 2.4 + noise(j / 4, 3, 61) * 2.4;
     if (theme.sea) return noise(x / 15, Y / 13, 62) * 0.75 + noise(x / 6, Y / 6, 63) * 0.25 > 0.5;
     const s = Math.floor(j / 14); // canals: a straight cut in each stretch, with a crossing
     return rnd(s, 1, 64) < 0.8 && across(i) === 2 + Math.floor(rnd(s, 2, 64) * 4) && wrap(j, 14) !== 6 && wrap(j, 14) !== 13;
   });
   const flat = (i, j) => !isBlock(i, j) && !wet(i, j);
+  const billow = memo((i, j) => !!theme.clouds && noise(mid(i) / 8, mid(j) / 6, 66) > 0.48); // cloud one step up
   const swell = memo((i, j) => !!theme.harbor && wet(i, j) && !offshore(j) && noise(mid(i) / 7, mid(j) / 5, 66) > 0.56); // a wave one step up
   const raised = memo((i, j) => {
     if (!flat(i, j) || road(i, j) || runway(i, j)) return false;
@@ -253,7 +259,7 @@ Z.makeTerrain = level => {
   });
   // Ramps run from open ground up to a terrace. This is the side they rise towards.
   const ramp = memo((i, j) => {
-    if (!flat(i, j) || raised(i, j) || road(i, j) || runway(i, j) || rnd(across(i), j, 71) > 0.35) return -1;
+    if (theme.clouds || !flat(i, j) || raised(i, j) || road(i, j) || runway(i, j) || rnd(across(i), j, 71) > 0.35) return -1;
     return SIDES.findIndex(([a, b]) => raised(i + a, j + b) && flat(i - a, j - b) && !raised(i - a, j - b) && !raised(i + b, j + a) && !raised(i - b, j - a));
   });
   // Height at (x, Y) taken as part of cell (i, j), whose edges can be higher than next door.
@@ -262,7 +268,7 @@ Z.makeTerrain = level => {
     if (wet(i, j)) return swell(i, j) ? SEA : WATER;
     if (raised(i, j)) return TERRACE;
     const r = ramp(i, j);
-    if (r < 0) return GROUND;
+    if (r < 0) return billow(i, j) ? GROUND + 1.2 : GROUND;
     const [a, b] = SIDES[r];
     return GROUND + (TERRACE - GROUND) * clamp(((x - mid(i)) * a + (Y - mid(j)) * b) / CELL + 0.5, 0, 1);
   }
@@ -270,7 +276,7 @@ Z.makeTerrain = level => {
 
   // ---- Places for things to stand or fly -----------------------------------
   // Scenery stands on some of the empty cells.
-  const prop = memo((i, j) => !isBlock(i, j) && !road(i, j) && !runway(i, j) && ramp(i, j) < 0 && (!wet(i, j) || !!theme.sea || (!!theme.harbor && !offshore(j))) && rnd(across(i), j, 22) < (theme.harbor ? (wet(i, j) ? 0.05 : 0.18) : theme.city ? 0.4 : theme.trees ? (noise(mid(i) / 9, mid(j) / 9, 65) > 0.52 ? 0.5 : 0.08) : 0.07));
+  const prop = memo((i, j) => !isBlock(i, j) && !road(i, j) && !runway(i, j) && ramp(i, j) < 0 && (!wet(i, j) || !!theme.sea || (!!theme.harbor && !offshore(j))) && rnd(across(i), j, 22) < (theme.clouds ? 0.2 : theme.harbor ? (wet(i, j) ? 0.05 : 0.18) : theme.city ? 0.4 : theme.trees ? (noise(mid(i) / 9, mid(j) / 9, 65) > 0.52 ? 0.5 : 0.08) : 0.07));
   const pads = new Set(); // cells kept for one ground target each, with a landing pad drawn under it
   function buildable(x, Y, margin = 1.5) {
     const z = floor(x, Y);
@@ -435,6 +441,29 @@ Z.makeTerrain = level => {
       const luck = rnd(Math.round(x * 8), Math.round(Y * 8), 28); // a skylight
       if (luck < 0.6) light(() => { for (const v of [-0.3, 0.3]) face(square(x + (luck - 0.3) * r, Y + v * r, z + h + 0.08, r * 0.2), glass[Math.floor(luck * 50) % 3]); });
     }
+    // Heaps of cloud: plain rounded steps, with none of the lines that mark solid things.
+    const cream = Z.rgb(P.raised[0]), dusk = Z.rgb(P.ground[0]);
+    function puff(x, Y, z, r, h) {
+      const s = ngon(x, Y, z + h, r, 8);
+      s.forEach((p, k) => { const q = s[(k + 1) % 8], side = (q[1] - p[1]) / Math.hypot(q[0] - p[0], q[1] - p[1]); face([p, q, [q[0], q[1], z], [p[0], p[1], z]], mix(cream, dusk, 0.4 + 0.45 * side), 1.1); });
+      face(s, mix(cream, white, 0.35), 1.12);
+    }
+    // What is on top of a mountain or a sky fortress.
+    function summit(i, j) {
+      const x = mid(i), Y = mid(j), z = 0.08, c = wrap(i, 4), r = wrap(j, plot), luck = rnd(i, j, 32);
+      if (peak(i, j)) {
+        if (luck < 0.6) pyramid(x, Y, z, 1.1 + luck * 1.1, 1 + luck * 2.2);
+        if (luck < 0.3) pyramid(x + 1.2, Y - 1.2, z, 0.6, 0.8);
+      } else if (c === 1 && r === 2) { // the great dome
+        slab(ngon(x, Y, z + 0.7, 1.75), z, stone, 1);
+        slab(ngon(x, Y, z + 1.4, 1.25), z + 0.7, bright, 1);
+        slab(ngon(x, Y, z + 1.9, 0.6), z + 1.4, white, 1);
+      } else if (c !== 1 && (r === 0 || r === plot - 2)) { // corner towers
+        slab(square(x, Y, z + 1.1, 0.95), z, stone, 1);
+        pyramid(x, Y, z + 1.15, 0.8, 1);
+      } else if (c === 1) patch(x - 0.7, Y - 2, x + 0.7, Y + 2, z, front, 0.9); // an avenue
+      else if (luck < 0.6) { slab(oblong(x, Y, z + 0.6, 1.1, 0.8), z, stone, 1); slab(oblong(x, Y, z + 0.95, 0.6, 0.45), z + 0.6, bright, 1); }
+    }
     const oblong = (x, Y, z, w, h) => [[x - w, Y - h, z], [x + w, Y - h, z], [x + w, Y + h, z], [x - w, Y + h, z]];
     // Rows of shipping containers.
     const cargo = theme.harbor && [front, stone, mix(Z.rgb(P.water[0]), white, 0.3), dark];
@@ -466,6 +495,14 @@ Z.makeTerrain = level => {
     }
     function scenery(i, j) {
       const x = mid(i), Y = mid(j), z = heightIn(i, j, x, Y), kind = rnd(across(i), j, 24);
+      if (theme.clouds) {
+        const s = kind < 0.5 ? 1 : -1;
+        puff(x + 1.5 * s, Y - 0.5, z, 1.35, 0.55);
+        if (kind > 0.25 && kind < 0.75) puff(x - 1.5 * s, Y - 0.9, z, 1.1, 0.4);
+        puff(x - 0.2 * s, Y + 0.3, z, 1.9, 0.8);
+        puff(x - 0.4 * s, Y + 0.6, z + 0.8, 1.15, 0.55);
+        return;
+      }
       if (theme.harbor) {
         if (wet(i, j)) { slab(ngon(x, Y, z + 0.5, 0.75), z, front, 1); pyramid(x, Y, z + 0.55, 0.42, 1.1); } // a buoy
         else if (kind < 0.6) containers(x, Y, z, i, j);
@@ -552,11 +589,11 @@ Z.makeTerrain = level => {
 
       if (!block || trimmed) {
         const water = !block && wet(i, j), high = !block && raised(i, j), slope = block ? -1 : ramp(i, j);
-        const paint = water ? P.water : high ? P.raised : noise(x / 11, Y / 17, 51) > 0.72 && !road(i, j) && !runway(i, j) ? P.accent : P.ground;
+        const paint = water ? P.water : high ? P.raised : billow(i, j) ? P.billow : noise(x / 11, Y / 17, 51) > 0.72 && !road(i, j) && !runway(i, j) ? P.accent : P.ground;
         const tone = slope < 0 ? 1 : [0.86, 1.3, 1.15, 0.72][slope]; // by the way a ramp faces, lit from the left
         // Quarter tiles share the shading, so shadow edges are finer than the grid.
         const c = pick(paint, ti, tj), at = p => [p[0], p[1], block ? GROUND : heightIn(i, j, p[0], p[1])], b = box(half, 0).map(at), m = at([x, Y]);
-        face(b, line, lit(x, Y));
+        face(b, theme.clouds ? mix(c, dusk, water ? 0.12 : 0.3) : line, lit(x, Y));
         const e = b.map((p, k) => mix(p, b[(k + 1) % 4], 0.5));
         for (let k = 0; k < 4; k++) {
           const quarter = [b[k], e[k], m, e[(k + 3) % 4]].map(p => { const q = mix(p, m, 0.05); return [q[0], q[1], q[2] + 0.03]; });
@@ -577,6 +614,15 @@ Z.makeTerrain = level => {
           if ((oi === i && oj === j) || foot[0] === null) return;
           if (p[2] - foot[0] < 0.01 && q[2] - foot[1] < 0.01) return;
           if (p[2] < foot[0] - 0.01 || q[2] < foot[1] - 0.01) return;
+          if (theme.clouds) { // the edge billows out, with a bright lip
+            const base = Z.rgb(paint[0]), deep = Z.rgb(P.water[0]), cx = (p[0] + q[0]) / 2 - a * 0.45, cy = (p[1] + q[1]) / 2 - d * 0.45, r = 1.2 + 0.25 * rnd(ti * 4 + k, tj, 33), tone = lit(x, Y);
+            face([p, q, [q[0], q[1], foot[1]], [p[0], p[1], foot[0]]], mix(base, deep, [0.38, 0.55, 0.45, 0.12][k]), tone);
+            const s = ngon(cx, cy, p[2] + 0.05, r);
+            s.forEach((v, n) => { const w = s[(n + 1) % 8], side = (w[1] - v[1]) / Math.hypot(w[0] - v[0], w[1] - v[1]); face([v, w, [w[0], w[1], foot[1]], [v[0], v[1], foot[0]]], mix(base, deep, 0.33 + 0.22 * side), tone); });
+            face(s, mix(c, white, 0.3), tone);
+            face(ngon(cx - a * 0.25, cy - d * 0.25, p[2] + 0.08, r - 0.12), c, tone);
+            return;
+          }
           wall(p, q, foot, 2, 0.3);
           if (slope < 0) { // a thin light edge along the drop
             const lift = v => [v[0], v[1], v[2] + 0.06], ix = -a * 0.14, iy = -d * 0.14;
@@ -594,7 +640,7 @@ Z.makeTerrain = level => {
         if (trimmed) shape = shape.filter((_, k) => k !== drop);
         // The middle of a big block is dimmer, so the eye goes to its edges.
         const inner = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => isBlock(i + a, j + b));
-        tile(shape, pick(P.top, ti, tj), inner ? 0.8 : 1);
+        tile(shape, pick(peak(i, j) ? P.rock : P.top, ti, tj), inner ? 0.8 : 1);
         // Walls and the bright rim go on every edge that has open air beyond it.
         shape.forEach((p, k) => {
           const q = shape[(k + 1) % shape.length], slant = p[0] !== q[0] && p[1] !== q[1];
@@ -603,14 +649,15 @@ Z.makeTerrain = level => {
             if (isBlock(Math.floor(ox / CELL), Math.floor(oy / CELL))) return;
           }
           wall(p, q, wet(Math.floor((p[0] + q[0]) / 2 / CELL + (q[1] - p[1]) / TILE * 0.1), Math.floor((p[1] + q[1]) / 2 / CELL - (q[0] - p[0]) / TILE * 0.1)) ? WATER : GROUND);
-          if (theme.city) windows(p, q, GROUND, 5);
+          if (theme.city || (theme.clouds && !peak(i, j))) windows(p, q, GROUND, 5);
           // An even strip just inside the edge.
           const w = 0.24 / Math.hypot(q[0] - p[0], q[1] - p[1]), ix = (p[1] - q[1]) * w, iy = (q[0] - p[0]) * w;
           face([p, q, [q[0] + ix, q[1] + iy], [p[0] + ix, p[1] + iy]].map(v => [v[0], v[1], 0.06]), rim);
         });
         if (theme.harbor && sx > 0 && sy > 0) deck(i, j);
+        if (theme.clouds && sx > 0 && sy > 0) summit(i, j);
         // Pyramids mark the middle of the bigger blocks.
-        if (!theme.harbor && sx > 0 && sy > 0 && rnd(i, j, 23) < 0.22 && [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]].every(([a, b]) => isBlock(i + a, j + b))) {
+        if (!theme.harbor && !theme.clouds && sx > 0 && sy > 0 && rnd(i, j, 23) < 0.22 && [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]].every(([a, b]) => isBlock(i + a, j + b))) {
           const px = (i + 1) * CELL, py = (j + 1) * CELL;
           if (theme.city) { slab(square(px - 0.5, py, 0.7, 1.1), 0.04, stone); slab(ngon(px + 1.3, py + 0.8, 0.9, 0.6), 0.04, stone, 1); } else if (theme.trees) { slab(square(px, py, 0.6, 1.7), 0.04, stone); slab(square(px, py, 1.1, 1), 0.6, stone); } else pyramid(px, py, 0.04, 1.6, 1.1);
         }
