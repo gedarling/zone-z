@@ -108,12 +108,18 @@ Z.ENEMIES = {
   flakcannon: { hp: 95, r: 1.45, value: 170, drop: 0.25, ground: true },
   // Its light calls down a shell on you if you stay in it.
   searchlight: { hp: 70, r: 1.4, value: 130, drop: 0.12, ground: true, salvage: 4 },
+  // Ships live on the water. A submarine can only be hit while it is up.
+  submarine: { hp: 60, r: 1.35, value: 140, drop: 0.2, ground: true, sea: true },
+  freighter: { hp: 75, r: 1.2, value: 130, drop: 0.12, ground: true, sea: true, salvage: 4 },
   relay: { hp: 60, r: 1.4, value: 120, drop: 0.12, ground: true, salvage: 4 },
   depot: { hp: 45, r: 1.4, value: 100, drop: 0.1, ground: true, salvage: 3 },
   generator: { hp: 80, r: 1.4, value: 140, drop: 0.15, ground: true, salvage: 4 },
   anvil: { hp: 2700, r: 2, value: 1500, boss: 'Anvil', circles: [[0, 1.5, 1.5], [0, -1.5, 1.5], [-3, -0.4, 1.2], [3, -0.4, 1.2], [-5.4, -0.8, 1.2], [5.4, -0.8, 1.2]] },
   leviathan: { hp: 3800, r: 3.4, value: 2500, boss: 'Leviathan' },
-  arm: { hp: 560, r: 1.5, value: 250, drop: 0.35 },
+  arm: { hp: 560, r: 1.5, value: 250, drop: 0.35, part: true },
+  // A battleship. Its turrets go first, then the submarine inside breaks out. `sea` puts it down on the water.
+  dreadnought: { hp: 2600, r: 2, value: 2400, boss: 'Dreadnought', sea: true, circles: [[0, 3.9, 1.5], [0, 1.3, 1.8], [0, -1.3, 1.8], [0, -3.9, 1.5]] },
+  gunmount: { hp: 460, r: 1.6, value: 250, drop: 0.35, sea: true, part: true },
   // Splits into its three heads at half health. They share what is left.
   hydra: { hp: 7200, r: 2, value: 800, boss: 'Hydra', splits: 0.5, circles: [[0, 2.6, 1.3], [0, 0, 1.7], [-4.2, -0.4, 2], [4.2, -0.4, 2]] },
   hydraLaser: { hp: 1200, r: 2, value: 800, boss: 'Hydra', head: true, circles: [[0, 1.6, 1.3], [0, -0.8, 1.7]] },
@@ -256,6 +262,73 @@ Z.LEVELS = [
       // ground forces
       .stream(80, 'tank', -5, 3, 4).one(136, 'sam', 3).stream(262, 'tank', 5, 3, 4).one(330, 'sam', -3)
       .stream(455, 'tank', 0, 4, 4).one(552, 'sam', 0).stream(600, 'tank', 6, 3, 4).one(702, 'sam', -6).stream(785, 'tank', -4, 4, 4).one(860, 'sam', 2)
+      .list,
+  },
+  // ==========================================================================
+  {
+    name: 'Breakwater', theme: 'harbor', tier: 1.25, seed: 21, scroll: 9.6, length: 1065, root: 47, boss: 'dreadnought',
+    brief: 'Supply ships feed a fleet out on the open water. Sink them, and watch the water for submarines.',
+    target: { kind: 'freighter', need: 6, label: 'Sink 6 supply ships', reward: 2250 },
+    reward: 4100,
+    palette: {
+      clear: '#05232a', fog: '#072c34', line: '#0c2328',
+      top: ['#c3beb2', '#cdc8bc', '#b8b3a7'], ground: ['#77746a', '#7f7c72', '#6f6c62'],
+      wall: ['#f3d58e', '#c4924e', '#6f4a2b'], rim: '#fffae0', accent: ['#857a5c', '#7d7256'], raised: ['#a8946c', '#b09c74'], water: ['#0e555f', '#105c66', '#0c4d57'],
+    },
+    land: [[0, 0], [70, 0.12], [250, 0.15], [285, 0.42], [400, 0.4], [435, 0.05], [560, 0.18], [740, 0.18], [770, 0.45], [880, 0.42], [915, 0.06], [1040, 0]],
+    script: script()
+      .stream(25, 'dart', -6, 5, 4, { turn: 1 }).line(38, 'viper', [-4, 6], { amp: 4 })
+      .one(58, 'freighter', 5)
+      .one(68, 'hornet', 0, { gift: 'power' })
+      .one(84, 'submarine', -4)
+      .line(98, 'wasp', [-8, 0, 8])
+      // outer harbor
+      .one(118, 'freighter', -6).one(132, 'turret', 5)
+      .stream(140, 'viper', 0, 5, 4, { amp: 6 })
+      .one(172, 'mine', -5).one(180, 'mine', 4)
+      .one(190, 'lancer', 0)
+      .one(204, 'freighter', 4).one(214, 'flak', -4)
+      .stream(222, 'dart', 8, 5, 4, { turn: -1 })
+      .one(246, 'hammer', 0, { gift: 'repair' })
+      // first rigs
+      .one(280, 'turret', -4).one(296, 'submarine', 2)
+      .line(310, 'wasp', [-4, 0, 4])
+      .one(330, 'freighter', -3)
+      .stream(342, 'viper', 0, 5, 4, { amp: 2.5 })
+      .one(376, 'flak', 4).one(392, 'submarine', -3)
+      .one(408, 'hornet', 0, { gift: 'shield' })
+      // open water
+      .one(452, 'pinwheel', 0, { gift: 'drones' })
+      .one(462, 'freighter', -7).one(474, 'freighter', 7)
+      .stream(480, 'dart', -9, 5, 4, { turn: 1 }).stream(488, 'dart', 9, 5, 4, { turn: -1 })
+      .one(508, 'submarine', -5).one(514, 'submarine', 5)
+      .one(526, 'lancer', -5).one(526, 'hornet', 5)
+      // inner harbor
+      .line(560, 'dart', [-8, -3, 3, 8])
+      .one(574, 'mine', 0).one(592, 'mine', 5).one(610, 'mine', -5)
+      .one(582, 'freighter', 3).one(600, 'turret', -5)
+      .one(616, 'hammer', 0, { gift: 'power' })
+      .one(632, 'submarine', 4)
+      .stream(640, 'viper', 0, 6, 4, { amp: 6 })
+      .one(668, 'freighter', -4).one(642, 'flak', -5)
+      .line(690, 'wasp', [-8, -3, 3, 8])
+      .one(712, 'lancer', 5).one(712, 'hornet', -5, { gift: 'repair' })
+      // second rigs
+      .one(762, 'turret', 4).one(778, 'submarine', -2)
+      .stream(784, 'viper', 0, 5, 4, { amp: 2.5 })
+      .one(810, 'freighter', 3)
+      .line(826, 'wasp', [-4, 0, 4])
+      .one(846, 'flak', -4)
+      .one(872, 'hornet', 0, { gift: 'bomb' })
+      // the roads
+      .one(918, 'pinwheel', 5).one(918, 'hammer', -5, { gift: 'shield' })
+      .stream(938, 'dart', -8, 5, 3, { turn: 1 }).stream(946, 'dart', 8, 5, 3, { turn: -1 })
+      .one(958, 'freighter', -4).one(970, 'submarine', 4)
+      .line(980, 'wasp', [-7, 0, 7])
+      .one(1006, 'hornet', -6, { gift: 'repair' }).one(1006, 'lancer', 6, { gift: 'power' })
+      // ground forces
+      .one(150, 'sam', 3).stream(256, 'tank', -5, 2, 4).one(394, 'sam', -3)
+      .one(518, 'sam', 0).stream(765, 'tank', 0, 2, 2).one(985, 'sam', 0)
       .list,
   },
   // ==========================================================================

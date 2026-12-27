@@ -27,6 +27,8 @@ Z.THEMES = {
   jungle: { grain: [12, 17], road: 23, river: true, benches: true, trees: true },
   // Towers on a street grid, with lit windows that can go dark.
   city: { city: true },
+  // Mostly open water, with a few rigs, moored carriers, islands and causeways.
+  harbor: { harbor: true, road: 31 },
   // Bunkers, canals and a runway, the same on both sides.
   fortress: { mirror: true },
 };
@@ -34,7 +36,7 @@ Z.THEMES = {
 Z.makeTerrain = level => {
   const { palette: P, seed } = level, theme = Z.THEMES[level.theme];
   const FW = Z.FIELD_W;
-  const GROUND = -10, WATER = -12, TERRACE = -7.6;
+  const GROUND = -10, WATER = -12, TERRACE = -7.6, SEA = WATER + 0.8; // SEA is the top of a swell, where ships float
   const TILE = 2, CELL = TILE * 2, CHUNK = 10; // CHUNK is in tiles
   const EDGE = Math.max(60, Z.gl.view.halfW * 1.3 + 6); // how far to each side the ground is drawn
   const rnd = (a, b, c = 0) => Z.hash(a, b, seed * 97 + c);
@@ -96,8 +98,11 @@ Z.makeTerrain = level => {
 
   const wrap = (j, n) => ((j % n) + n) % n;
   // The city is a grid of lots, three cells by five, with a street on every side.
-  const lane = i => !!theme.city && wrap(i, 4) === 3, street = j => !!theme.city && wrap(j, 6) === 5;
-  const road = (i, j) => theme.city ? lane(i) || street(j) : !!theme.road && wrap(j, theme.road) === 5;
+  // The harbor's lots are one cell longer, with water between them.
+  const plot = theme.city ? 6 : theme.harbor ? 7 : 0;
+  const lane = i => plot > 0 && wrap(i, 4) === 3, street = j => plot > 0 && wrap(j, plot) === plot - 1;
+  const offshore = j => !!theme.harbor && mid(j) > level.length - 14; // the boss is a ship, and needs open sea
+  const road = (i, j) => theme.city ? lane(i) || street(j) : !!theme.road && wrap(j, theme.road) === 5 && !offshore(j);
 
   const natural = memo((i, j) => {
     const x = mid(i), Y = mid(j);
@@ -107,10 +112,10 @@ Z.makeTerrain = level => {
       const a = across(i), thick = density(Y) + 0.25 * outside;
       if (thick < 0.9 && (a % 4 === 3 || ((j % 6) + 6) % 6 === 5)) return false;
       if (rnd(a >> 2, Math.floor(j / 6), 10) > thick * 0.85 + (thick >= 0.9 ? 0.15 : 0)) return false;
-    } else if (theme.city) {
-      const thick = density(Y) + 0.25 * outside;
-      if (thick < 0.9 && road(i, j)) return false;
-      if (rnd(i >> 2, Math.floor(j / 6), 10) > thick * 0.8 + (thick >= 0.9 ? 0.2 : 0)) return false;
+    } else if (plot) {
+      const thick = density(Y) + (theme.harbor ? 0.08 : 0.25) * outside;
+      if (thick < 0.9 && (lane(i) || street(j))) return false;
+      if (rnd(i >> 2, Math.floor(j / plot), 10) > thick * 0.8 + (thick >= 0.9 ? 0.2 : 0)) return false;
     } else {
       const [gx, gy] = theme.grain, v = noise(x / gx, Y / gy, 10) * 0.7 + noise(x / gx * 2.2, Y / gy * 2.4, 11) * 0.3;
       if (v < 0.8 - 0.36 * density(Y) - 0.22 * outside) return false;
@@ -228,12 +233,14 @@ Z.makeTerrain = level => {
   const wet = memo((i, j) => {
     if (theme.city || road(i, j) || runway(i, j)) return false;
     const x = mid(i), Y = mid(j);
+    if (theme.harbor) return offshore(j) || noise(x / 10, Y / 12, 62) < 0.76;
     if (theme.river) return Math.abs(x - river(Y)) < 2.4 + noise(j / 4, 3, 61) * 2.4;
     if (theme.sea) return noise(x / 15, Y / 13, 62) * 0.75 + noise(x / 6, Y / 6, 63) * 0.25 > 0.5;
     const s = Math.floor(j / 14); // canals: a straight cut in each stretch, with a crossing
     return rnd(s, 1, 64) < 0.8 && across(i) === 2 + Math.floor(rnd(s, 2, 64) * 4) && wrap(j, 14) !== 6 && wrap(j, 14) !== 13;
   });
   const flat = (i, j) => !isBlock(i, j) && !wet(i, j);
+  const swell = memo((i, j) => !!theme.harbor && wet(i, j) && !offshore(j) && noise(mid(i) / 7, mid(j) / 5, 66) > 0.56); // a wave one step up
   const raised = memo((i, j) => {
     if (!flat(i, j) || road(i, j) || runway(i, j)) return false;
     if (theme.mirror) {
@@ -252,7 +259,7 @@ Z.makeTerrain = level => {
   // Height at (x, Y) taken as part of cell (i, j), whose edges can be higher than next door.
   function heightIn(i, j, x, Y) {
     if (isBlock(i, j)) return GROUND;
-    if (wet(i, j)) return WATER;
+    if (wet(i, j)) return swell(i, j) ? SEA : WATER;
     if (raised(i, j)) return TERRACE;
     const r = ramp(i, j);
     if (r < 0) return GROUND;
@@ -263,7 +270,7 @@ Z.makeTerrain = level => {
 
   // ---- Places for things to stand or fly -----------------------------------
   // Scenery stands on some of the empty cells.
-  const prop = memo((i, j) => !isBlock(i, j) && !road(i, j) && !runway(i, j) && ramp(i, j) < 0 && (!wet(i, j) || !!theme.sea) && rnd(across(i), j, 22) < (theme.city ? 0.4 : theme.trees ? (noise(mid(i) / 9, mid(j) / 9, 65) > 0.52 ? 0.5 : 0.08) : 0.07));
+  const prop = memo((i, j) => !isBlock(i, j) && !road(i, j) && !runway(i, j) && ramp(i, j) < 0 && (!wet(i, j) || !!theme.sea || (!!theme.harbor && !offshore(j))) && rnd(across(i), j, 22) < (theme.harbor ? (wet(i, j) ? 0.05 : 0.18) : theme.city ? 0.4 : theme.trees ? (noise(mid(i) / 9, mid(j) / 9, 65) > 0.52 ? 0.5 : 0.08) : 0.07));
   const pads = new Set(); // cells kept for one ground target each, with a landing pad drawn under it
   function buildable(x, Y, margin = 1.5) {
     const z = floor(x, Y);
@@ -288,6 +295,11 @@ Z.makeTerrain = level => {
     }
     return true;
   }
+  // Is there open water here, wide enough for a hull?
+  const sailable = (x, Y) => [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].every(([a, b]) => {
+    const i = Math.floor((x + a) / CELL), j = Math.floor((Y + b) / CELL);
+    return !isBlock(i, j) && wet(i, j) && !prop(i, j) && !raised(i, j - 1);
+  });
   // Follow the line of sight up from this spot at a few points in its trip down the
   // screen. Can the camera see it, and can a plane fly over where it appears?
   function exposed(x, Y) {
@@ -302,20 +314,26 @@ Z.makeTerrain = level => {
     });
   }
   // The nearest good cell to (x, Y) for something that stands on the ground. Tanks
-  // also want room to drive, and a cell no other tank starts in.
+  // also want room to drive, and a cell no other tank starts in. Ships want the same on water.
+  // kind is 'pad', 'tank' or 'sea'.
   const parked = new Set();
   const roomy = (x, Y) => [-4, 4].some(d => drivable(x, Y, x + d) && exposed(x + d / 2, Y));
-  function site(x, Y, tank = false) {
+  const SPOTS = {
+    pad: (i, j) => !sunken(mid(i), mid(j)) && buildable(mid(i), mid(j)) && exposed(mid(i), mid(j)),
+    tank: (i, j) => SPOTS.pad(i, j) && !parked.has(keyOf(i, j)) && roomy(mid(i), mid(j)),
+    sea: (i, j) => !parked.has(keyOf(i, j)) && sailable(mid(i), mid(j)) && exposed(mid(i), mid(j)) && [[0, 1], [1, 0], [-1, 0]].some(([a, b]) => [1, 2].every(n => sailable(mid(i + a * n), mid(j + b * n)) && exposed(mid(i + a * n), mid(j + b * n)))),
+  };
+  function site(x, Y, kind = 'pad') {
     const ci = Math.floor(x / CELL), cj = Math.floor(Y / CELL), reach = Math.ceil(FW * 2.4 / CELL);
     for (const far of [0, 2, 4, 6, 8]) for (let d = 0; d < reach; d++) for (const dj of [0, 1, -1]) for (const s of d ? [1, -1] : [1]) {
       const i = ci + d * s, j = cj + far + dj; // further along only if nothing nearer will do
-      if (!pads.has(keyOf(i, j)) && !sunken(mid(i), mid(j)) && buildable(mid(i), mid(j)) && exposed(mid(i), mid(j)) && (!tank || (!parked.has(keyOf(i, j)) && roomy(mid(i), mid(j))))) return { x: mid(i), Y: mid(j) };
+      if (!pads.has(keyOf(i, j)) && SPOTS[kind](i, j)) return { x: mid(i), Y: mid(j) };
     }
-    return tank ? site(x, Y) : { x: nearestRoute(x, Y), Y };
+    return kind === 'tank' ? site(x, Y) : { x: nearestRoute(x, Y), Y };
   }
-  function reserve(x, Y, tank = false) {
-    const spot = site(x, Y, tank);
-    (tank ? parked : pads).add(keyOf(Math.floor(spot.x / CELL), Math.floor(spot.Y / CELL)));
+  function reserve(x, Y, kind = 'pad') {
+    const spot = site(x, Y, kind);
+    (kind === 'pad' ? pads : parked).add(keyOf(Math.floor(spot.x / CELL), Math.floor(spot.Y / CELL)));
     return spot;
   }
   // Keep a flyer that travels with the terrain out over open air.
@@ -401,7 +419,7 @@ Z.makeTerrain = level => {
     }
     // Flat paint, a little above the tiles.
     const patch = (x0, y0, x1, y1, z, c, shade) => face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], c, shade);
-    const stone = Z.rgb(P.top[0]), chalk = mix(rim, earth, 0.45), hazard = mix(bright, earth, 0.15);
+    const froth = mix(white, Z.rgb(P.water[0]), 0.35), stone = Z.rgb(P.top[0]), chalk = mix(rim, earth, 0.45), hazard = mix(bright, earth, 0.15);
 
     // Trees are stacks of leafy tiers, lighter towards the top.
     const leaf = (P.leaf || []).map(Z.rgb);
@@ -417,8 +435,43 @@ Z.makeTerrain = level => {
       const luck = rnd(Math.round(x * 8), Math.round(Y * 8), 28); // a skylight
       if (luck < 0.6) light(() => { for (const v of [-0.3, 0.3]) face(square(x + (luck - 0.3) * r, Y + v * r, z + h + 0.08, r * 0.2), glass[Math.floor(luck * 50) % 3]); });
     }
+    const oblong = (x, Y, z, w, h) => [[x - w, Y - h, z], [x + w, Y - h, z], [x + w, Y + h, z], [x - w, Y + h, z]];
+    // Rows of shipping containers.
+    const cargo = theme.harbor && [front, stone, mix(Z.rgb(P.water[0]), white, 0.3), dark];
+    function containers(x, Y, z, i, j) {
+      for (const u of [-1, 0, 1]) {
+        const luck = rnd(i * 3 + u, j, 31);
+        if (luck < 0.85) slab(oblong(x + u * 0.72, Y + (luck - 0.4) * 0.5, z + (luck < 0.3 ? 1.1 : 0.6), 0.3, 0.95), z, cargo[Math.floor(luck * 40) % 4], 1);
+      }
+    }
+    // What is on top of a harbor block: a flight deck, a rig or a container yard.
+    function deck(i, j) {
+      const x = mid(i), Y = mid(j), z = 0.08, c = wrap(i, 4), r = wrap(j, plot), kind = rnd(i >> 2, Math.floor(j / plot), 12);
+      const whole = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => !cut(i, j, a, b));
+      if (kind < 0.42) {
+        if (c === 1 && (r === 0 || r === plot - 2)) for (const u of [-0.9, -0.3, 0.3, 0.9]) patch(x + u - 0.15, Y - 0.9, x + u + 0.15, Y + 0.9, z, white, 0.95);
+        else if (c === 1) patch(x - 0.13, Y - 1.2, x + 0.13, Y + 1.2, z, white, 0.95);
+        else if (c === 0 && whole) patch(x + 1.3, Y - 2, x + 1.42, Y + 2, z, hazard, 1);
+        else if (c === 2 && r === 3) { slab(oblong(x + 0.4, Y, z + 0.9, 0.7, 1.5), z, stone, 1); slab(oblong(x + 0.4, Y + 0.4, z + 1.5, 0.45, 0.6), z + 0.9, white, 1); }
+        else if (c === 2 && whole) patch(x - 1.42, Y - 2, x - 1.3, Y + 2, z, hazard, 1);
+      } else if (kind < 0.72) {
+        if (c === 1 && r === 3) { // helipad
+          face(ngon(x, Y, z, 1.6, 10), white, 0.95);
+          face(ngon(x, Y, z + 0.03, 1.38, 10), dark, 1);
+          for (const u of [-0.45, 0.45]) patch(x + u - 0.12, Y - 0.7, x + u + 0.12, Y + 0.7, z + 0.06, white, 1);
+          patch(x - 0.4, Y - 0.12, x + 0.4, Y + 0.12, z + 0.06, white, 1);
+        } else if (c === 1 && r === 1) pyramid(x, Y, z, 1.2, 1.7); // derrick
+        else if ((c + r) & 1) { slab(ngon(x, Y, z + 0.7, 1.2), z, stone, 1); face(ngon(x, Y, z + 0.8, 0.55), front, 0.9); }
+      } else if (rnd(i, j, 32) < 0.7) containers(x, Y, z, i, j);
+    }
     function scenery(i, j) {
       const x = mid(i), Y = mid(j), z = heightIn(i, j, x, Y), kind = rnd(across(i), j, 24);
+      if (theme.harbor) {
+        if (wet(i, j)) { slab(ngon(x, Y, z + 0.5, 0.75), z, front, 1); pyramid(x, Y, z + 0.55, 0.42, 1.1); } // a buoy
+        else if (kind < 0.6) containers(x, Y, z, i, j);
+        else { slab(square(x, Y, z + 1, 1.6), z, stone); slab(oblong(x, Y, z + 1.4, 0.5, 1.4), z + 1, front, 1); } // a warehouse
+        return;
+      }
       if (theme.sea) { // ice peaks, on land and adrift
         pyramid(x - 0.2, Y + 0.2, z, 1.5, 1.9);
         if (kind < 0.6) pyramid(x + 1.25, Y - 1.25, z, 0.65, 0.9);
@@ -448,7 +501,10 @@ Z.makeTerrain = level => {
     // Everything painted on one cell: ramp stripes, roads, runways and landing pads.
     function markings(i, j) {
       const x = mid(i), Y = mid(j), z = heightIn(i, j, x, Y) + 0.07, r = ramp(i, j), k = lit(x, Y);
-      if (r >= 0) {
+      if (theme.harbor && wet(i, j)) { // crests, in steps
+        const luck = rnd(i, j, 29), s = luck < 0.2 ? 1 : -1;
+        if (luck < 0.4 && !prop(i, j)) for (const n of [0, 1, 2]) patch(x - 1.3 + n * 0.88, Y + s * (n - 1) * 0.3 - 0.07, x - 0.42 + n * 0.88, Y + s * (n - 1) * 0.3 + 0.07, z, froth, k * 0.75);
+      } else if (r >= 0) {
         const [a, b] = SIDES[r], rise = (TERRACE - GROUND) / CELL;
         const at = (u, v) => [x + a * u - b * v, Y + b * u + a * v, z + rise * u + 0.03];
         for (const u of [-1.3, 0.1]) for (const s of [-1, 1]) { // arrows pointing up the slope
@@ -506,6 +562,14 @@ Z.makeTerrain = level => {
           const quarter = [b[k], e[k], m, e[(k + 3) % 4]].map(p => { const q = mix(p, m, 0.05); return [q[0], q[1], q[2] + 0.03]; });
           face(quarter, c, tone * lit((b[k][0] + x) / 2, (b[k][1] + Y) / 2));
         }
+        // Foam along the water's edge, and down the face of each swell.
+        if (water && theme.harbor) SIDES.forEach(([a, d], k) => {
+          const oi = (ti + a) >> 1, oj = (tj + d) >> 1, open = !isBlock(oi, oj) && wet(oi, oj);
+          if ((oi === i && oj === j) || (open && swell(oi, oj) >= swell(i, j))) return;
+          const p = b[k], q = b[(k + 1) % 4], ix = -a * 0.2, iy = -d * 0.2, shade = lit(x, Y);
+          face([p, q, [q[0] + ix, q[1] + iy, q[2]], [p[0] + ix, p[1] + iy, p[2]]].map(v => [v[0], v[1], v[2] + 0.06]), froth, shade * 0.9);
+          if (open) face([p, q, [q[0], q[1], WATER], [p[0], p[1], WATER]], mix(c, white, 0.14), shade);
+        });
         // Wherever this tile stands higher than the next, its side shows.
         if (!water) SIDES.forEach(([a, d], k) => {
           const oi = (ti + a) >> 1, oj = (tj + d) >> 1;
@@ -544,8 +608,9 @@ Z.makeTerrain = level => {
           const w = 0.24 / Math.hypot(q[0] - p[0], q[1] - p[1]), ix = (p[1] - q[1]) * w, iy = (q[0] - p[0]) * w;
           face([p, q, [q[0] + ix, q[1] + iy], [p[0] + ix, p[1] + iy]].map(v => [v[0], v[1], 0.06]), rim);
         });
+        if (theme.harbor && sx > 0 && sy > 0) deck(i, j);
         // Pyramids mark the middle of the bigger blocks.
-        if (sx > 0 && sy > 0 && rnd(i, j, 23) < 0.22 && [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]].every(([a, b]) => isBlock(i + a, j + b))) {
+        if (!theme.harbor && sx > 0 && sy > 0 && rnd(i, j, 23) < 0.22 && [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]].every(([a, b]) => isBlock(i + a, j + b))) {
           const px = (i + 1) * CELL, py = (j + 1) * CELL;
           if (theme.city) { slab(square(px - 0.5, py, 0.7, 1.1), 0.04, stone); slab(ngon(px + 1.3, py + 0.8, 0.9, 0.6), 0.04, stone, 1); } else if (theme.trees) { slab(square(px, py, 0.6, 1.7), 0.04, stone); slab(square(px, py, 1.1, 1), 0.6, stone); } else pyramid(px, py, 0.04, 1.6, 1.1);
         }
@@ -576,7 +641,7 @@ Z.makeTerrain = level => {
   }
 
   return {
-    GROUND, hit, solid, floor, buildable, drivable, exposed, site, reserve, airway, nearestRoute, draw,
+    GROUND, SEA, hit, solid, floor, buildable, drivable, sailable, exposed, site, reserve, airway, nearestRoute, draw,
     dispose() { for (const m of chunks.values()) discard(m); chunks.clear(); },
   };
 };

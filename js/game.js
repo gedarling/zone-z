@@ -36,18 +36,21 @@ Z.game = (() => {
         safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0, laser: 0, lasing: 0,
         wingmen: formation(upgrades).map(newDrone),
       },
-      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [], dark: 0,
+      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [], dark: 0, pace: 1,
       credits: 0, luck: 0.3, shake: 0,
       spawned: 0, killed: 0, targets: 0, rockHits: 0,
     };
     // Pick spots for ground targets now, so landing pads can be drawn under the fixed
     // ones. Tanks go last, to keep clear of the pads.
-    for (const tank of [false, true]) for (const s of S.queue) {
-      if (Z.ENEMIES[s.type].ground && !!Z.ENEMIES[s.type].tracks === tank) s.spot = S.terrain.reserve(s.x, s.Y, tank);
+    for (const kind of ['pad', 'tank', 'sea']) for (const s of S.queue) {
+      const info = Z.ENEMIES[s.type];
+      if (info.ground && standing(info) === kind) s.spot = S.terrain.reserve(s.x, s.Y, kind);
     }
     hooks.banner(level.name, level.target.label);
     return S;
   }
+
+  const standing = info => info.sea ? 'sea' : info.tracks ? 'tank' : 'pad'; // the kind of spot it needs
 
   // Zones are written for a 24-wide field. Stretch them to fit, and on wide
   // fields give some small enemies and objective targets a partner on the other side.
@@ -327,15 +330,16 @@ Z.game = (() => {
     const info = Z.ENEMIES[type];
     const e = {
       type, info, x, y, x0: x, vx: 0, vy: 0, yaw: Math.PI, roll: 0, t: 0, flash: 0, scale: 1,
-      hp: info.hp * (info.boss || type === 'arm' ? 1 : 1 + 0.5 * S.tier), r: info.r, seed: Math.random() * TAU, clock: {}, ...opts,
+      hp: info.hp * (info.boss || info.part ? 1 : 1 + 0.5 * S.tier), r: info.r, seed: Math.random() * TAU, clock: {}, ...opts,
     };
     e.maxHp = e.hp;
     if (info.ground) {
-      const spot = opts.spot || S.terrain.site(x, opts.Y);
+      const spot = opts.spot || S.terrain.site(x, opts.Y, standing(info));
       e.wx = spot.x;
       e.wy = spot.Y;
-      e.z = S.terrain.floor(e.wx, e.wy) + 0.5;
+      e.z = info.sea ? S.terrain.SEA : S.terrain.floor(e.wx, e.wy) + 0.5;
       e.scale = 1.2;
+      if (type === 'submarine') Object.assign(e, { sunk: 1, under: true, up: 0, wait: 0.3 });
       e.yaw = 0;
       place(e);
     }
@@ -346,7 +350,7 @@ Z.game = (() => {
     }
     S.enemies.push(e);
     if (info.ground && !S.hinted) { S.hinted = true; S.hooks.hint(); }
-    if (!info.boss && !['missile', 'mine', 'arm'].includes(type)) S.spawned++;
+    if (!info.boss && !info.part && !['missile', 'mine'].includes(type)) S.spawned++;
     return e;
   }
 
@@ -358,7 +362,9 @@ Z.game = (() => {
   }
 
   const onScreen = e => e.y < view.top - 0.5 && e.y > -FH && Math.abs(e.x) < FW + 1.5;
-  const sameLevel = (e, low) => !!e.info.ground === !!low;
+  // Things on the ground or the water can only be hit from low flight. Submerged ones can't be hit at all.
+  const down = e => !!(e.info.ground || e.info.sea);
+  const sameLevel = (e, low) => !e.under && down(e) === !!low;
   const targetable = (e, low) => onScreen(e) && e.type !== 'missile' && !e.locked && sameLevel(e, low);
 
   // True once every `gap` seconds, first firing after `delay`.
@@ -406,6 +412,30 @@ Z.game = (() => {
     if (free(e.dir)) e.wx += e.dir * 2 * dt; else if (every(e, 'turn', 0.6, dt, 0) && free(-e.dir)) e.dir = -e.dir;
     e.z = Math.max(T.floor(e.wx - 1, e.wy), T.floor(e.wx + 1, e.wy)) + 0.5; // ride up over ramps
     e.yaw = -e.dir * Math.PI / 2;
+  }
+
+  // Ships keep to open water, and take the longest clear run, up the screen if there is a choice.
+  const COURSES = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+  function sail(e, dt, speed) {
+    const T = S.terrain, free = ([a, b]) => T.sailable(e.wx + a * 2.4, e.wy + b * 2.4) && T.exposed(e.wx + a, e.wy + b), fits = c => free(c) && T.sailable(e.wx - c[0] * 2.4, e.wy - c[1] * 2.4); // room for the stern to swing
+    const run = ([a, b]) => { let n = 1; while (n < 6 && T.sailable(e.wx + a * (2.4 + n * 2), e.wy + b * (2.4 + n * 2)) && T.exposed(e.wx + a * n * 2, e.wy + b * n * 2)) n++; return n; };
+    const choose = ok => COURSES.filter(ok).map(c => [c, run(c)]).sort((a, b) => b[1] - a[1])[0]?.[0];
+    e.course ??= choose(free) || COURSES[0];
+    if (free(e.course)) { e.wx += e.course[0] * speed * dt; e.wy += e.course[1] * speed * dt; } else if (every(e, 'turn', 0.5, dt, 0)) e.course = choose(fits) || e.course;
+    const diff = Math.atan2(e.course[1], e.course[0]) - Math.PI / 2 - e.yaw;
+    e.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, dt * 3);
+    const ux = -Math.sin(e.yaw) * 1.3, uy = Math.cos(e.yaw) * 1.3;
+    e.circles = [[ux, uy, e.r], [0, 0, e.r], [-ux, -uy, e.r]];
+  }
+  // Rise or sink. sunk is 0 at the surface and 1 out of reach.
+  function trim(e, dt) {
+    e.sunk = clamp(e.sunk + (e.up > 0 ? -dt : dt) * 2.4, 0, 1);
+    e.under = e.sunk > 0.35;
+  }
+  function splash(x, y, size) {
+    spark(x, y, 6 + size * 5, WHITE, 4 + size * 3, 0.25 + size * 0.1, 0.6);
+    pulse(x, y, 1.5 + size * 1.6, WHITE, 0.5);
+    sfx('splash');
   }
 
   const BRAINS = {
@@ -551,6 +581,23 @@ Z.game = (() => {
       e.yaw = aim(e) - Math.PI / 2;
       if (onScreen(e) && e.y > S.player.y + 3 && every(e, 'missile', 3.8, dt, 1.1)) { spawn('missile', e.x, e.y, { a: aim(e) }); e.flash = 0.8; sfx('missile'); }
     },
+    // Glides under water, comes up to fire a spread of missiles, then goes back down.
+    submarine(e, dt) {
+      sail(e, dt, e.under ? 4 : 2);
+      trim(e, dt);
+      if (e.up > 0) {
+        e.up -= dt;
+        if (!e.fired && e.up < 2.3) {
+          e.fired = true;
+          for (const s of [-1, 0, 1]) spawn('missile', e.x + s * 0.7, e.y, { a: aim(e) + s * 0.7 });
+          e.flash = 0.8;
+          sfx('missile');
+        }
+        if (e.up <= 0) { e.wait = 1.6; splash(e.x, e.y, 0.6); }
+      } else if (onScreen(e) && e.y < 14 && e.y > S.player.y + 2 && (e.wait -= dt) <= 0) { e.up = 3; e.fired = false; splash(e.x, e.y, 1); }
+    },
+    // Supply ship: unarmed, and heading away from you.
+    freighter(e, dt) { sail(e, dt, 2.6); },
     depot() {},
     relay() {},
     generator(e, dt) { e.yaw += dt; },
@@ -610,6 +657,65 @@ Z.game = (() => {
       } else if (every(e, 'shell', 3.4, dt, 1 + e.slot * 0.6)) {
         S.shells.push({ x0: e.x, y0: e.y, x: S.player.x, y: S.player.y, t: 0, life: 1.25 });
       }
+    },
+    // A battleship, side-on. Each turret has an attack of its own. With all four
+    // gone the hull breaks in two, and the submarine inside comes out.
+    dreadnought(e, dt) {
+      const p = S.player;
+      if (!e.placed) Object.assign(e, { placed: true, y: view.top + 6, yaw: BROADSIDE, under: true, sunk: 0, stage: 0, up: 0, smoke: [] });
+      if (!bossEntry(e, dt, 8.8)) return;
+      if (!e.stage) {
+        if (!e.told) { e.told = true; S.hooks.banner(p.low ? 'Knock out its turrets' : 'Fly low to hit it', p.low ? 'Four of them' : 'Knock out all four turrets'); }
+        e.x = Math.sin(e.fight * 0.35) * (2.5 + 6 * (WIDE - 1));
+        e.y = 8.8 + Math.sin(e.fight * 0.5) * 0.6;
+        for (const [dx, dy] of e.smoke) if (Math.random() < dt * 14) spark(e.x + dx, e.y + dy, 1, Math.random() < 0.6 ? INK : FIRE, 3, 0.45, 0.8);
+        if (turretsUp()) return;
+        Object.assign(e, { stage: 1, wreck: { x: e.x, y: e.y, t: 0 }, sunk: 1, yaw: Math.PI, wait: 2, to: [e.x, 8], clock: {} });
+        S.shots.length = S.shells.length = 0;
+        for (const x of [-7, 0, 7]) explode(e.x + x, e.y, 3);
+        S.shake = 1.2;
+        S.hooks.banner('Hull breached', 'Something is coming out');
+      }
+      if ((e.wreck.t += dt) < 2 && Math.random() < dt * 9) explode(e.wreck.x + rand(-9, 9), e.wreck.y + rand(-3, 3), 1.5);
+      trim(e, dt);
+      if (e.up <= 0) { // under water, on the way to somewhere else
+        const k = Math.min(1, dt * 3);
+        e.x += (e.to[0] - e.x) * k;
+        e.y += (e.to[1] - e.y) * k;
+        if ((e.wait -= dt) > 0) return;
+        e.up = 5.6;
+        e.clock = {};
+        splash(e.x, e.y, 3);
+        S.shake = Math.max(S.shake, 0.6);
+        burst(e.x, e.y, 14, 6.2, e.fight);
+        return;
+      }
+      const rage = e.hp < e.maxHp * 0.5;
+      e.up -= dt;
+      e.x = clamp(e.x + Math.sin(e.fight * 0.9) * 1.6 * dt, 3.5 - FW, FW - 3.5);
+      if (every(e, 'missile', 2.7, dt, 0.7)) { for (const s of [-1.5, -0.5, 0.5, 1.5]) spawn('missile', e.x + s, e.y + 2, { a: DOWN + s * 0.55 }); sfx('missile'); }
+      if (every(e, 'fan', rage ? 1.4 : 1.8, dt, 1.4)) fan(e.x, e.y - 6, Math.atan2(p.y - e.y + 6, p.x - e.x), 5, 0.19, 9.2);
+      if (rage && every(e, 'ring', 2.2, dt, 1)) burst(e.x, e.y, 14, 6.5, e.fight);
+      if (rage && every(e, 'salvo', 9, dt, 0.3)) salvo(e.x, e.y, 3);
+      if (e.up > 0) return;
+      splash(e.x, e.y, 2.5);
+      e.wait = 2;
+      let x = e.x;
+      for (let i = 0; i < 12 && Math.abs(x - e.x) < 6; i++) x = rand(3.5 - FW, FW - 3.5);
+      e.to = [x, rand(4.5, 9)];
+    },
+    // The last turrets fire faster.
+    gunmount(e, dt) {
+      const [dx, dy] = MOUNTS[e.slot], b = e.parent;
+      e.x = b.x + dx;
+      e.y = b.y + dy;
+      const a = aim(e), t = dt * (1 + 0.2 * (4 - turretsUp()));
+      if (!S.beams.some(k => k.e === e)) e.yaw2 = a - Math.PI / 2;
+      if (!b.fight) return;
+      if (e.slot === 0 && every(e, 'fan', 2, t, 0.8)) fan(e.x + Math.cos(a) * 2, e.y + Math.sin(a) * 2, a, 5, 0.18, 9.2);
+      if (e.slot === 1 && every(e, 'missile', 3.6, t, 2)) { for (const s of [-1, 1]) spawn('missile', e.x + s * 0.7, e.y, { a: a + s * 0.6 }); e.flash = 0.6; sfx('missile'); }
+      if (e.slot === 2 && every(e, 'salvo', 4.6, t, 3)) { salvo(e.x + Math.cos(a) * 2, e.y + Math.sin(a) * 2, 3); e.flash = 0.6; }
+      if (e.slot === 3 && every(e, 'beam', 4.2, t, 1.4)) beam(e, Math.cos(a) * 2.6, Math.sin(a) * 2.6, a, { warn: 1.1, life: 0.7, width: 1.1 });
     },
     // Three craft clamped together. They take turns, then split up and all fight at once.
     hydra(e, dt) {
@@ -740,6 +846,10 @@ Z.game = (() => {
     salvo(e.x + lamp.mx, e.y + lamp.my, shells);
   }
 
+  // Dreadnought points to the right. Its turrets, from stern to bow, are far enough apart
+  // that the big laser can only reach one at a time.
+  const BROADSIDE = -Math.PI / 2, MOUNTS = [[-8.3, 0], [-2.75, 0], [2.75, 0], [8.3, 0]], GUNS = ['barrels', 'samRack', 'flakBarrels', 'emitter'];
+  const turretsUp = () => S.enemies.filter(e => e.type === 'gunmount' && !e.gone).length;
   // Where Hydra's pieces sit while they are joined, as [model, x, y].
   const HYDRA = [['hydraClamp', -2.1, 0.3], ['hydraClamp', 2.1, 0.3], ['hydraMissile', -4.2, 0.4], ['hydraFan', 4.2, 0.4], ['hydraLaser', 0, -0.8]];
   const headsDown = () => 3 - S.enemies.filter(e => e.info.head && !e.gone).length;
@@ -818,7 +928,7 @@ Z.game = (() => {
   }
 
   function damage(e, amount, fromBomb) {
-    if (e.gone || (S.phase === 'dead' && e.info.boss)) return; // no posthumous wins
+    if (e.gone || e.under || (S.phase === 'dead' && e.info.boss)) return; // no posthumous wins
     if (e.locked) { if (!fromBomb) sfx('ping'); return; }
     e.hp -= amount;
     if (e.info.splits) e.hp = Math.max(e.hp, e.maxHp * e.info.splits); // it always splits first
@@ -852,7 +962,7 @@ Z.game = (() => {
     }
     S.beams = S.beams.filter(b => b.e !== e);
     earn(info.value);
-    if (!['missile', 'mine', 'arm'].includes(e.type)) {
+    if (!info.part && !['missile', 'mine'].includes(e.type)) {
       S.killed++;
       if (S.phase !== 'dead') S.player.armor = Math.min(S.player.maxArmor, S.player.armor + 0.5 * S.up('repair'));
     }
@@ -860,6 +970,7 @@ Z.game = (() => {
       S.targets++;
       if (S.targets === S.level.target.need) S.hooks.banner('Objective complete', S.level.target.label);
     }
+    if (e.type === 'gunmount') { e.parent.smoke.push(MOUNTS[e.slot]); S.shake = Math.max(S.shake, 0.8); }
     explode(e.x, e.y, clamp(info.r * 1.1, 0.7, 3));
     for (let i = 0; i < (info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
     if (e.gift) drop(e.gift, e.x, e.y);
@@ -927,7 +1038,10 @@ Z.game = (() => {
   function step(dt, input) {
     S.time += dt;
     S.phaseTime += dt;
-    S.dist += S.level.scroll * dt;
+    // The water slows down while a ship lies across it.
+    const slow = S.phase === 'boss' && S.boss.type === 'dreadnought' && !S.boss.stage ? 0.3 : 1;
+    S.pace += (slow - S.pace) * Math.min(1, dt * 1.2);
+    S.dist += S.level.scroll * S.pace * dt;
     S.shake = Math.max(0, S.shake - dt * 2.2);
     const p = S.player;
     view.camX += ((S.phase === 'dead' ? 0 : p.x * 0.11) - view.camX) * Math.min(1, dt * 6);
@@ -948,7 +1062,8 @@ Z.game = (() => {
         S.phase = 'boss';
         S.boss = spawn(S.level.boss, 0, view.top + 8);
         if (S.level.boss === 'leviathan') for (let i = 0; i < 4; i++) spawn('arm', 0, 40, { parent: S.boss, slot: i });
-        S.bossHp = S.enemies.reduce((sum, e) => sum + (e.info.boss || e.type === 'arm' ? e.maxHp : 0), 0);
+        if (S.level.boss === 'dreadnought') for (let i = 0; i < 4; i++) spawn('gunmount', 0, 40, { parent: S.boss, slot: i });
+        S.bossHp = S.enemies.reduce((sum, e) => sum + (e.info.boss || e.info.part ? e.maxHp : 0), 0);
         S.hooks.banner('Warning', S.boss.info.boss + ' approaching');
         Z.sound.music(S.level.root, true);
         sfx('warning');
@@ -964,7 +1079,7 @@ Z.game = (() => {
       if (e.info.ground) place(e);
       if (S.phase !== 'won') BRAINS[e.type](e, dt);
       if (e.y < view.bottom - 5 || (e.dive && e.y > view.top + 3) || (e.t > 2 && !e.info.ground && !e.info.boss && (Math.abs(e.x) > view.halfW + 4 && Math.abs(e.x) > FW + 8))) e.gone = true;
-      if (!e.gone && !e.info.ground && (!p.low || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
+      if (!e.gone && !down(e) && (!p.low || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
         if (e.type === 'missile') { hurt(20 * impact()); explode(e.x, e.y, 0.7); e.gone = true; }
         else if (hurt(25 * impact())) { if (!e.info.boss && !e.locked) damage(e, 150); }
       }
@@ -1125,6 +1240,28 @@ Z.game = (() => {
     Z.gl.draw(mesh, Z.gl.matrix(wx, wy, z, yaw, roll, scale * 1.1, 0, 0.01), SHADOW, 0.38 + 0.3 * (1 - lift));
   }
 
+  // Something on the water at (x, y) on the flight plane, `up` above the surface. It is
+  // drawn larger to make up for the distance, so its size on screen is its real size.
+  function afloat(mesh, x, y, up, yaw, scale, { flash = 0, pitch = 0, tint = null, alpha = 1 } = {}) {
+    const z = S.terrain.SEA + up, k = (CAM - z) / CAM, wx = view.camX + (x - view.camX) * k, wy = view.camY + (y - view.camY) * k - z * Z.TILT;
+    if (tint) Z.gl.draw(M(mesh), Z.gl.matrix(wx, wy, z, yaw, 0, scale * k, 0, 0.01), tint, alpha);
+    else solid(M(mesh), wx, wy, z, yaw, 0, scale * k, flash, pitch);
+  }
+  const M = name => Z.models.list[name], FOAM = [...WHITE, 1], DEEP = [0.01, 0.07, 0.09, 1];
+  function drawDreadnought(e) {
+    const w = e.wreck || { x: e.x, y: e.y, t: 0 };
+    if (w.t < 5) { // the halves part and go under
+      const { x, y, t } = w, sink = -t * t * 0.32;
+      if (!t) afloat('wake', x - 1, y, -0.05, BROADSIDE, 3.4, { tint: FOAM, alpha: 0.35 });
+      afloat('dreadAft', x - t * 1.2, y - t * 0.3, sink, BROADSIDE - t * 0.05, 1, { pitch: t * 0.07 });
+      afloat('dreadFore', x + t * 1.2, y + t * 0.3, sink, BROADSIDE + t * 0.06, 1, { pitch: -t * 0.07 });
+      if (!t) afloat('dreadBridge', x, y, 0, BROADSIDE, 1);
+    }
+    if (!e.stage) return;
+    afloat('diveboat', e.x, e.y, 0.05, e.yaw, 1, { tint: DEEP, alpha: 0.5 * e.sunk });
+    if (e.sunk < 1) afloat('diveboat', e.x, e.y, -3.6 * e.sunk, e.yaw, 1, { flash: e.flash });
+  }
+
   // The player's height is shown on the plane itself: low flight is smaller, with
   // amber lights instead of cyan. Sizes match the drop so effects stay attached.
   const bodyScale = p => 1 - 0.1 * p.depth;
@@ -1145,13 +1282,23 @@ Z.game = (() => {
 
     const alive = S.phase !== 'dead';
     // Shadows and ground targets share depth with the terrain, so walls hide them.
-    for (const e of S.enemies) if (!e.info.ground) for (const b of bodies(e)) shadow(M[b.mesh], b.x, b.y, e.yaw, e.roll, e.scale);
+    for (const e of S.enemies) if (!down(e)) for (const b of bodies(e)) shadow(M[b.mesh], b.x, b.y, e.yaw, e.roll, e.scale);
     for (const d of S.debris) shadow(M[d.mesh], ...seen(d), d.yaw, d.roll, 1, Math.max(0, 1 + d.z / 10));
     if (alive) shadow(M.player, p.x, p.y, 0, p.roll, bodyScale(p), 1 - 0.72 * p.depth);
     Z.gl.fog([0, 0, 0], 0);
     for (const e of S.enemies) {
+      if (e.type === 'dreadnought') drawDreadnought(e);
+      if (e.type === 'gunmount') {
+        afloat('gunmount', e.x, e.y, 1.2, 0, 1, { flash: e.flash });
+        afloat(GUNS[e.slot], e.x, e.y, 1.25, e.yaw2 || 0, 1.15, { flash: e.flash });
+      }
       if (!e.info.ground) continue;
-      solid(M[e.type], e.wx, e.wy - S.dist, e.z, e.yaw, 0, e.scale, e.flash);
+      if (e.info.sea) { // the wake, or a dark shape under the water
+        const under = e.sunk > 0;
+        Z.gl.draw(under ? M[e.type] : M.wake, Z.gl.matrix(e.wx, e.wy - S.dist, e.z + 0.06, e.yaw, 0, e.scale, 0, 0.01), under ? DEEP : FOAM, under ? 0.55 * e.sunk : 0.45);
+        if (e.sunk >= 1) continue;
+      }
+      solid(M[e.type], e.wx, e.wy - S.dist, e.z - 2.8 * (e.sunk || 0), e.yaw, 0, e.scale, e.flash);
       if (TOPS[e.type]) Z.gl.draw(M[TOPS[e.type]], Z.gl.matrix(e.wx, e.wy - S.dist, e.z + (e.info.tracks ? 0.2 : 0), e.yaw2 || 0, 0, e.scale), [1, 1, 1, e.flash]);
     }
 
@@ -1159,7 +1306,7 @@ Z.game = (() => {
     Z.gl.overhead(eyeX, eyeY);
     for (const d of S.debris) solid(M[d.mesh], d.x, d.y, d.z, d.yaw, d.roll, 1, 0, d.pitch);
     for (const e of S.enemies) {
-      if (!e.info.ground) for (const b of bodies(e)) solid(M[b.mesh], b.x, b.y, b.z, e.yaw, e.roll, e.scale, e.flash);
+      if (!down(e)) for (const b of bodies(e)) solid(M[b.mesh], b.x, b.y, b.z, e.yaw, e.roll, e.scale, e.flash);
     }
     const blink = p.safe > 0 && S.time > 1.5 && S.phase !== 'won' && Math.sin(S.time * 40) > 0.2;
     if (alive) {
@@ -1197,6 +1344,16 @@ Z.game = (() => {
   function drawEffects(alive, calm) {
     const p = S.player, t = S.time;
 
+    // Bubbles show where a submarine is about to come up.
+    for (const e of S.enemies) {
+      if (!e.under || !(e.wait > 0) || e.wait > 1.3 || !onScreen(e)) continue;
+      const [x, y] = e.to || [e.x, e.y], big = e.info.boss ? 2.6 : 1, k = 1 - e.wait / 1.3;
+      ring(NORMAL, x, y, big * 1.5, big * 1.5 + 0.12, 16, 0, WHITE, 0.25 + 0.5 * k);
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4, far = big * 0.42 * Math.sqrt(i), s = ((t * 1.7 + i * 0.37) % 1) * (0.22 + 0.13 * big);
+        ring(NORMAL, x + Math.cos(a) * far, y + Math.sin(a) * far, s, s + 0.09, 8, 0, WHITE, 0.85 * k);
+      }
+    }
     // Searchlights turn from pale to orange as they lock on.
     for (const e of S.enemies) for (const l of e.lamps || []) {
       if (!l.on || l.x === undefined || S.phase === 'won') continue;
@@ -1230,8 +1387,8 @@ Z.game = (() => {
 
     // Brackets mark ground targets your guns can reach right now.
     if (p.low) for (const e of S.enemies) {
-      if (!e.info.ground || !onScreen(e)) continue;
-      const r = 1.55;
+      if (!down(e) || e.under || !onScreen(e)) continue;
+      const r = e.info.boss ? 3.2 : e.info.part ? 1.95 : 1.55;
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
         for (const [w, c] of [[0.3, INK], [0.14, WHITE]]) {
           bar(NORMAL, e.x + sx * (r - 0.3), e.y + sy * r, 0.7, w, 0, c);
