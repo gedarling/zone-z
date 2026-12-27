@@ -143,7 +143,7 @@ Z.game = (() => {
       S.phase = 'dead';
       S.phaseTime = 0;
       S.beams.length = 0;
-      Z.sound.music(0);
+      Z.sound.music();
       sfx('lose');
     }
     return true;
@@ -1174,7 +1174,7 @@ Z.game = (() => {
       for (const other of S.enemies) if (!other.gone) { other.gone = true; explode(other.x, other.y, 1); }
       S.wreck = { x: e.x, y: e.y, t: 0 };
       S.player.vy = 0;
-      Z.sound.music(0);
+      Z.sound.music();
       sfx('win');
       return;
     }
@@ -1291,7 +1291,7 @@ Z.game = (() => {
         if (S.level.boss === 'citadel') for (let i = 0; i < 4; i++) spawn('citadelGun', 0, 40, { parent: S.boss, slot: i });
         S.bossHp = S.enemies.reduce((sum, e) => sum + (e.info.boss || e.info.part ? e.maxHp : 0), 0);
         S.hooks.banner('Warning', S.boss.info.boss + ' approaching');
-        Z.sound.music(S.level.root, true);
+        Z.sound.music(S.level.theme, true);
         sfx('warning');
       }
     }

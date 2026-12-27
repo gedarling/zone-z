@@ -160,7 +160,7 @@ function script() {
 Z.LEVELS = [
   // ==========================================================================
   {
-    name: 'Redrock Reach', theme: 'canyon', tier: 0, seed: 3, scroll: 9, length: 900, root: 45, boss: 'anvil',
+    name: 'Redrock Reach', theme: 'canyon', tier: 0, seed: 3, scroll: 9, length: 900, boss: 'anvil',
     brief: 'Fuel depots line the canyon floor. Burn them, then deal with the bomber they feed.',
     target: { kind: 'depot', need: 6, label: 'Destroy 6 fuel depots', reward: 1200 },
     reward: 2000,
@@ -217,7 +217,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Glacier Line', theme: 'floes', tier: 1, seed: 8, scroll: 9.5, length: 1020, root: 43, boss: 'leviathan',
+    name: 'Glacier Line', theme: 'floes', tier: 1, seed: 8, scroll: 9.5, length: 1020, boss: 'leviathan',
     brief: 'Supply planes are crossing the ice. Bring them down before they slip past you.',
     target: { kind: 'transport', need: 4, label: 'Shoot down 4 supply planes', reward: 2000 },
     reward: 3500,
@@ -278,7 +278,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Breakwater', theme: 'harbor', tier: 1.25, seed: 21, scroll: 9.6, length: 1065, root: 47, boss: 'dreadnought',
+    name: 'Breakwater', theme: 'harbor', tier: 1.25, seed: 21, scroll: 9.6, length: 1065, boss: 'dreadnought',
     brief: 'Supply ships feed a fleet out on the open water. Sink them, and watch the water for submarines.',
     target: { kind: 'freighter', need: 6, label: 'Sink 6 supply ships', reward: 2250 },
     reward: 4100,
@@ -345,7 +345,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Emerald Basin', theme: 'jungle', tier: 1.5, seed: 5, scroll: 9.75, length: 1110, root: 42, boss: 'hydra',
+    name: 'Emerald Basin', theme: 'jungle', tier: 1.5, seed: 5, scroll: 9.75, length: 1110, boss: 'hydra',
     brief: "Relay masts under the canopy guide the fortress's guns. Cut them off, and watch for laser tanks.",
     target: { kind: 'relay', need: 5, label: 'Destroy 5 relay masts', reward: 2500 },
     reward: 4700,
@@ -413,7 +413,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Cloudbreak', theme: 'clouds', tier: 1.6, seed: 9, scroll: 9.8, length: 1130, root: 48, boss: 'albatross',
+    name: 'Cloudbreak', theme: 'clouds', tier: 1.6, seed: 9, scroll: 9.8, length: 1130, boss: 'albatross',
     brief: 'Raiders skim the cloud tops. Drop down after them, and shoot out the balloons to cut their wires.',
     target: { kind: 'raider', need: 15, label: 'Shoot down 15 raiders', reward: 2600 },
     reward: 5000,
@@ -482,7 +482,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Midnight Mile', theme: 'city', tier: 1.75, seed: 11, scroll: 9.9, length: 1150, root: 40, boss: 'blackout',
+    name: 'Midnight Mile', theme: 'city', tier: 1.75, seed: 11, scroll: 9.9, length: 1150, boss: 'blackout',
     brief: 'The city sleeps under its searchlights. Knock them out, stay clear of the flak, and keep out of the light.',
     target: { kind: 'searchlight', need: 6, label: 'Destroy 6 searchlights', reward: 2750 },
     reward: 5300,
@@ -551,7 +551,7 @@ Z.LEVELS = [
   },
   // ==========================================================================
   {
-    name: 'Zone Z', theme: 'fortress', tier: 2, seed: 14, scroll: 10, length: 1200, root: 41, boss: 'citadel',
+    name: 'Zone Z', theme: 'fortress', tier: 2, seed: 14, scroll: 10, length: 1200, boss: 'citadel',
     brief: 'The fortress itself. Its generators sit in the trench. Knock them out on the way in.',
     target: { kind: 'generator', need: 6, label: 'Destroy 6 generators', reward: 3000 },
     reward: 6000,

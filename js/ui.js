@@ -4,7 +4,7 @@
 Z.save = (() => {
   const KEY = 'zone-z-save';
   // upgrades: level of each step. picks: the chosen side of each fork.
-  const fresh = () => ({ version: 6, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, sound: true, autofire: true });
+  const fresh = () => ({ version: 6, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, effects: true, music: true, autofire: true });
   let data = fresh();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
@@ -22,7 +22,8 @@ Z.save = (() => {
         if (u.options?.some(o => o.id === saved.picks?.[u.id])) data.picks[u.id] = saved.picks[u.id];
       }
       if (saved.earned && typeof saved.earned === 'object') data.earned = saved.earned;
-      data.sound = saved.sound !== false;
+      // Older saves have one switch for all sound.
+      for (const k of ['effects', 'music']) data[k] = (saved[k] ?? saved.sound) !== false;
       data.autofire = saved.autofire !== false;
     }
   } catch { /* no save, or storage is blocked: play without one */ }
@@ -53,8 +54,8 @@ Z.save = (() => {
     started: () => data.credits > 0 || data.unlocked > 1 || Object.values(data.upgrades).some(Boolean) || Object.keys(data.earned).length > 0,
     // Back to a new game. Settings are kept, and `data` stays the same object because others hold on to it.
     reset() {
-      const { sound, autofire } = data;
-      Object.assign(data, fresh(), { sound, autofire });
+      const { effects, music, autofire } = data;
+      Object.assign(data, fresh(), { effects, music, autofire });
       this.write();
     },
   };
@@ -294,7 +295,7 @@ Z.ui = (() => {
   function drawToggles() {
     for (const b of document.querySelectorAll('[data-toggle]')) {
       const k = b.dataset.toggle;
-      b.textContent = `${k === 'sound' ? 'Sound' : 'Auto-fire'}: ${save[k] ? 'on' : 'off'}`;
+      b.textContent = `${{ effects: 'Effects', music: 'Music', autofire: 'Auto-fire' }[k]}: ${save[k] ? 'on' : 'off'}`;
     }
   }
 

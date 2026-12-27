@@ -215,6 +215,8 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .modal { display: flex; background: rgba(14, 17, 24, .6); }
 .modal .panel { margin: auto; width: min(440px, 100%); display: grid; gap: 12px; padding: 28px; }
 .modal h2 { font-size: 38px; }
+.switches { display: grid; gap: 12px; }
+@media (max-height: 520px) { .switches { grid-template-columns: repeat(3, 1fr); } .switches button { padding-inline: 4px; } }
 #result-text, #reset-text { color: var(--dim); }
 #ledger li, .total { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 #ledger .missed { color: #8f99af; }

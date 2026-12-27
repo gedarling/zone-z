@@ -38,7 +38,8 @@
   <div class="menu">
     <button class="primary" id="play" type="button">Enter hangar</button>
     <div class="options">
-      <button class="quiet" data-toggle="sound" type="button"></button>
+      <button class="quiet" data-toggle="effects" type="button"></button>
+      <button class="quiet" data-toggle="music" type="button"></button>
       <button class="quiet" data-toggle="autofire" type="button"></button>
       <button class="quiet" id="reset-open" type="button">Reset progress</button>
     </div>
@@ -94,8 +95,11 @@
   <div class="panel">
     <h2>Paused</h2>
     <button class="primary" id="resume" type="button">Resume</button>
-    <button class="quiet" data-toggle="sound" type="button"></button>
-    <button class="quiet" data-toggle="autofire" type="button"></button>
+    <div class="switches">
+      <button class="quiet" data-toggle="effects" type="button"></button>
+      <button class="quiet" data-toggle="music" type="button"></button>
+      <button class="quiet" data-toggle="autofire" type="button"></button>
+    </div>
     <button class="quiet" id="abandon" type="button">Return to hangar, keep credits</button>
   </div>
 </section>
@@ -113,7 +117,7 @@
 <section id="reset" class="screen modal" role="alertdialog" aria-labelledby="reset-title" aria-describedby="reset-text" hidden>
   <div class="panel">
     <h2 id="reset-title">Reset progress?</h2>
-    <p id="reset-text">This erases your credits, upgrades, unlocked zones and completed objectives. You can't undo it. Your sound and auto-fire settings stay as they are.</p>
+    <p id="reset-text">This erases your credits, upgrades, unlocked zones and completed objectives. You can't undo it. Your sound, music and auto-fire settings stay as they are.</p>
     <button class="primary" id="reset-cancel" type="button">Keep my progress</button>
     <button class="quiet danger" id="reset-confirm" type="button">Erase and start over</button>
   </div>
@@ -132,6 +136,7 @@
 <script src="js/models.js"></script>
 <script src="js/terrain.js"></script>
 <script src="js/data.js"></script>
+<script src="js/music.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/game.js"></script>
 <script src="js/hangar.js"></script>

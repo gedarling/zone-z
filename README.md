@@ -42,7 +42,8 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 | `js/hangar.js` | The hangar scene: the jet from the side, with its upgrades fitted |
 | `js/ui.js` | Saved progress, upgrade trees, missions, results, in-flight display |
 | `js/main.js` | Input, frame loop, screen changes |
-| `js/sound.js` | Synthesized effects and music |
+| `js/sound.js` | Synthesized effects, instruments and the music player |
+| `js/music.js` | The score: a theme for each zone and one for the hangar |
 
 ### Adding a zone
 

@@ -73,6 +73,7 @@
   // ==== Moving between screens ==============================================
   function go(next) {
     mode = next;
+    if (next === 'hangar' || next === 'mission') Z.sound.music('hangar');
     release();
     show(next === 'fly' ? null : next);
   }
@@ -83,7 +84,7 @@
       toast: Z.ui.toast,
       hint: () => Z.ui.toast(touch.matches ? 'Tap the arrow to fly low and hit what is below' : 'Press E to fly low and hit what is below', 4000),
       end(result) {
-        Z.sound.music(0);
+        Z.sound.music();
         mode = 'result';
         endedAt = performance.now();
         release();
@@ -91,7 +92,7 @@
       },
     });
     if (Z.save.loadout().laser) Z.ui.toast(touch.matches ? 'Tap the beam button to fire the laser' : 'Press F to fire the laser', 4000);
-    Z.sound.music(Z.LEVELS[Z.ui.zone].root);
+    Z.sound.music(Z.LEVELS[Z.ui.zone].theme);
     go('fly');
   }
   function pause() {
@@ -127,7 +128,7 @@
     if (Z.game.state.phase === 'won') { Z.game.finish(true); return; } // already won: pay out in full
     save.credits += Z.game.state.credits;
     Z.save.write();
-    Z.sound.music(0);
+    Z.sound.music();
     toHangar();
   };
   $('dive').addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'fly') Z.game.dive(); });
@@ -139,12 +140,14 @@
       const k = b.dataset.toggle;
       save[k] = !save[k];
       Z.save.write();
-      Z.sound.setMuted(!save.sound);
+      for (const kind of ['effects', 'music']) Z.sound.turn(kind, save[kind]);
       Z.ui.drawToggles();
     };
   }
   addEventListener('blur', () => { release(); pause(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); pause(); Z.sound.suspend(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { release(); pause(); Z.sound.suspend(); } else if (mode !== 'paused') Z.sound.wake();
+  });
 
   // ==== Behind the menus: your plane over the selected zone =================
   let backdrop = null, backdropZone = -1, backdropWidth = 0, backdropView = 0, drift = 0;
@@ -206,7 +209,7 @@
     draw(dt);
   }
 
-  Z.sound.setMuted(!save.sound);
+  for (const kind of ['effects', 'music']) Z.sound.turn(kind, save[kind]);
   Z.ui.drawToggles();
   go('title');
   requestAnimationFrame(frame);
