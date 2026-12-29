@@ -209,24 +209,24 @@ Z.ui = (() => {
 
   // ---- Results -------------------------------------------------------------
   function settle(r) {
+    const L = r.level, index = Z.LEVELS.indexOf(L), last = index === Z.LEVELS.length - 1;
     let total = r.credits;
     const rows = [['Kills and salvage', r.credits, true]];
     if (r.won) {
-      for (const o of objectives(r.index)) {
+      for (const o of objectives(index)) {
         const met = o.met(r);
         if (met) { total += o.pays; save.earned[o.key] = true; }
         rows.push([o.label, met ? o.pays : 0, met]);
       }
-      save.unlocked = Math.max(save.unlocked, Math.min(Z.LEVELS.length, r.index + 2));
-      zone = Math.min(r.index + 1, Z.LEVELS.length - 1);
-    } else zone = r.index;
+      save.unlocked = Math.max(save.unlocked, Math.min(Z.LEVELS.length, index + 2));
+      zone = Math.min(index + 1, Z.LEVELS.length - 1);
+    } else zone = index;
     save.credits += total;
     Z.save.write();
 
-    const L = Z.LEVELS[r.index], last = r.index === Z.LEVELS.length - 1;
     $('result-title').textContent = r.won ? (last ? 'Zone Z has fallen' : `${L.name} cleared`) : 'Shot down';
     $('result-text').textContent = r.won
-      ? (last ? 'The fortress is gone. Every zone is open to fly again.' : `${Z.LEVELS[r.index + 1].name} is open.`)
+      ? (last ? 'The fortress is gone. Every zone is open to fly again.' : `${Z.LEVELS[index + 1].name} is open.`)
       : 'You keep what you earned. Upgrade and go again.';
     $('ledger').replaceChildren(...rows.map(([label, amount, met]) => {
       const li = el('li', met ? '' : 'missed');

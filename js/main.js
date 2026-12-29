@@ -78,8 +78,9 @@
     show(next === 'fly' ? null : next);
   }
   function launch() {
+    const level = Z.LEVELS[Z.ui.zone];
     Z.sound.unlock();
-    Z.game.start(Z.ui.zone, Z.save.loadout(), {
+    Z.game.start(level, Z.save.loadout(), {
       banner: Z.ui.banner,
       toast: Z.ui.toast,
       hint: () => Z.ui.toast(touch.matches ? 'Tap the arrow to fly low and hit what is below' : 'Press E to fly low and hit what is below', 4000),
@@ -92,7 +93,7 @@
       },
     });
     if (Z.save.loadout().laser) Z.ui.toast(touch.matches ? 'Tap the beam button to fire the laser' : 'Press F to fire the laser', 4000);
-    Z.sound.music(Z.LEVELS[Z.ui.zone].theme);
+    Z.sound.music(level.theme);
     go('fly');
   }
   function pause() {

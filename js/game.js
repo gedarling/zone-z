@@ -19,35 +19,44 @@ Z.game = (() => {
   let S = null; // everything about the current flight
 
   // ==== Setup ===============================================================
-  function start(index, upgrades, hooks) {
+  // Start a flight. The plane, credits and weapons last until it ends. A flight can go
+  // on through several levels: enter() swaps in the next one.
+  function start(level, upgrades, hooks) {
     dispose();
-    const level = Z.LEVELS[index], up = id => upgrades[id] || 0;
+    const up = id => upgrades[id] || 0;
     FW = Z.FIELD_W;
     WIDE = FW / 12;
     const armor = 100 + up('armor') * 25, shield = 40 + up('shield') * 20;
     S = {
-      level, index, hooks, tier: level.tier, up,
-      terrain: Z.makeTerrain(level),
-      queue: populate(level),
-      time: 0, dist: 0, phase: 'fly', phaseTime: 0, boss: null,
+      hooks, up, time: 0, credits: 0, luck: 0.3,
       player: {
         x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0,
         armor, maxArmor: armor, shield, maxShield: shield, shieldDelay: 0,
         safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0, laser: 0, lasing: 0, reach: [], twin: false, superBomb: false, burn: 0,
         wingmen: formation(upgrades).map(newDrone),
       },
-      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [], dark: 0, pace: 1,
-      credits: 0, luck: 0.3, shake: 0,
-      spawned: 0, killed: 0, targets: 0, rockHits: 0,
     };
+    enter(level);
+    return S;
+  }
+
+  // Put the plane at the start of a level, with nothing left over from the last one.
+  function enter(level) {
+    S.terrain?.dispose();
+    Object.assign(S, {
+      level, tier: level.tier, terrain: Z.makeTerrain(level), queue: populate(level),
+      dist: 0, phase: 'fly', phaseTime: 0, done: false, boss: null, bossHp: 0, wreck: null,
+      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [],
+      dark: 0, pace: 1, shake: 0,
+      spawned: 0, killed: 0, targets: 0, rockHits: 0,
+    });
     // Pick spots for ground targets now, so landing pads can be drawn under the fixed
     // ones. Tanks go last, to keep clear of the pads.
     for (const kind of ['pad', 'tank', 'sea']) for (const s of S.queue) {
       const info = Z.ENEMIES[s.type];
       if (info.ground && standing(info) === kind) s.spot = S.terrain.reserve(s.x, s.Y, kind);
     }
-    hooks.banner(level.name, level.target.label);
-    return S;
+    S.hooks.banner(level.name, level.target.label);
   }
 
   const standing = info => info.sea ? 'sea' : info.tracks ? 'tank' : 'pad'; // the kind of spot it needs
@@ -1439,7 +1448,7 @@ Z.game = (() => {
     if (S.done) return;
     S.done = true;
     S.hooks.end({
-      won, index: S.index, credits: S.credits,
+      won, level: S.level, credits: S.credits,
       targets: S.targets, killed: S.killed, spawned: S.spawned, rockHits: S.rockHits,
     });
   }
@@ -1797,5 +1806,5 @@ Z.game = (() => {
     }
   }
 
-  return { start, dispose, update, render, bomb, laser, dive, finish, formation, wander, get state() { return S; } };
+  return { start, enter, dispose, update, render, bomb, laser, dive, finish, formation, wander, get state() { return S; } };
 })();
