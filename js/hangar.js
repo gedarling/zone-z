@@ -255,7 +255,7 @@ Z.hangar = (() => {
   const PARKED = [[1.35, 1.2], [2.2, 1.15], [0.45, 1.42], [-0.45, 1.42]]; // drones hover above the nose
 
   let parts = null, jet = null, wearing = '', changed = -9;
-  // `bay` is the free space on the page, in pixels.
+  // `bay` is the free space on the page, in pixels. `chosen` is the upgrade to mark, if any.
   function draw(bay, kit, chosen, calm) {
     const { view } = Z.gl, t = performance.now() / 1000;
     parts ||= { room: buildRoom(), glow: buildGlow(), shadow: buildShadow(), bubble: buildBubble(), corners: buildCorners() };
@@ -290,6 +290,7 @@ Z.hangar = (() => {
     Z.gl.draw(parts.glow, at(0, 0), undefined, 0.07);
     if (kit.shield) Z.gl.draw(parts.bubble, at(0, LIFT), undefined, 0.1 + 0.07 * kit.shield + (calm ? 0 : 0.05 * Math.sin(t * 2)));
 
+    if (!chosen) { Z.gl.flush(); return; }
     // Corners mark the chosen upgrade, and snap in from wide when something is fitted.
     const [sx, sy, sw, sh] = spotOf(chosen, kit), late = calm ? 0 : Math.max(0, 1 - (t - changed) / 0.45), grow = 1 + late * late * 1.2 + (calm ? 0 : Math.sin(t * 4) * 0.03);
     for (const [a, c, z] of [[1.0, ink, 1.2], [0.94, [...Z.rgb(GOLD), 1], 1.22]]) {

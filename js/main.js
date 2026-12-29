@@ -76,16 +76,30 @@
     mode = next;
     if (next === 'hangar' || next === 'mission') Z.sound.music('hangar');
     release();
+    if (next !== 'fly' && next !== 'paused') $('fade').classList.remove('on');
     show(next === 'fly' ? null : next);
   }
-  // Endless mode: offer three upgrades, then carry on with the chosen one.
+  // Start dark, then let whatever is on the canvas show.
+  function fadeIn() {
+    const f = $('fade');
+    f.style.transition = 'none';
+    f.classList.add('on');
+    f.getBoundingClientRect(); // makes the browser take the dark state first
+    f.style.transition = '';
+    f.classList.remove('on');
+  }
+  // Endless mode: offer three upgrades in the hangar, then carry on with the chosen one.
+  let dealt = null; // the run that cards are out for, whose plane is in the hangar
   function offer(run, text, then) {
+    dealt = run;
     go('cards');
+    fadeIn();
     Z.sound.music('hangar');
     Z.ui.deal(run, text, card => {
       then(card);
       if (card.id === 'laser' && !card.from) laserHint();
       go('fly');
+      fadeIn();
     });
   }
   const laserHint = () => Z.ui.toast(touch.matches ? 'Tap the beam button to fire the laser' : 'Press F to fire the laser', 4000);
@@ -225,6 +239,7 @@
   }).observe(canvas);
   function draw(dt) {
     if (mode === 'hangar') Z.hangar.draw($('bay').getBoundingClientRect(), Z.save.loadout(), Z.ui.chosen, calm.matches);
+    else if (mode === 'cards') Z.hangar.draw($('cards-bay').getBoundingClientRect(), dealt.up, null, calm.matches);
     else if (mode === 'title' || mode === 'mission' || !Z.game.state) drawMenu(dt);
     else Z.game.render(calm.matches);
   }

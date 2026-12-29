@@ -218,13 +218,14 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 }
 
 /* ---- Upgrade cards ---- */
-#cards { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; text-align: center; background: rgba(14, 17, 24, .6); }
-#cards.clouded { background: #c9d4df; color: var(--ink); }
+#cards { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; text-align: center; text-shadow: 0 1px 3px var(--ink), 0 0 10px var(--ink); }
+/* The hangar is drawn behind, with the jet sized to fit this gap. */
+#cards-bay { flex: 1 1 0; align-self: stretch; min-height: 90px; max-height: 430px; }
 #cards h2 { font-size: 44px; }
 #cards-text { font-size: 18px; }
 #deck { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; width: min(900px, 100%); margin: 10px 0; }
 #deck:has(> :only-child) { grid-template-columns: minmax(0, 300px); justify-content: center; }
-.card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 210px; padding: 20px; text-align: left; color: var(--text); background: #171c29; border: 2px solid var(--line); }
+.card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 210px; padding: 20px; text-align: left; color: var(--text); text-shadow: none; background: #171c29; border: 2px solid var(--line); }
 .card:hover { border-color: var(--gold); }
 .card .kind { color: var(--dim); }
 .card strong { font-size: 27px; line-height: 1.05; }
@@ -232,7 +233,6 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .card .pips i { width: 20px; height: 9px; }
 .card .pips i.new { background: var(--gold); }
 .card:focus-visible { outline-color: var(--gold); }
-#cards.clouded .card:focus-visible { outline-color: var(--ink); }
 #fitted { max-width: 900px; font-size: 15px; }
 @media (max-width: 720px) {
   #cards h2 { font-size: 34px; }
@@ -244,6 +244,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 @media (max-height: 520px) {
   #cards { gap: 6px; padding-top: calc(10px + var(--t)); padding-bottom: calc(10px + var(--b)); }
   #cards h2 { font-size: 30px; }
+  #cards-bay { position: absolute; inset: 0; z-index: -1; max-height: none; background: rgba(14, 17, 24, .45); } /* no room for a gap */
   #deck { gap: 10px; margin: 4px 0; }
   .card { min-height: 150px; padding: 12px 14px; gap: 7px; }
   .card strong { font-size: 21px; }
@@ -266,9 +267,9 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 
 /* ---- In flight ---- */
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 0 3px var(--ink), 0 1px 2px var(--ink), 0 0 8px var(--ink); -webkit-user-select: none; user-select: none; }
-/* Endless mode flies through cloud from one sector to the next. */
-#cloud { position: absolute; inset: 0; background: #c9d4df; opacity: 0; transition: opacity .6s; }
-#cloud.on { opacity: 1; }
+/* Endless mode fades out between a sector and the hangar. */
+#fade { position: fixed; inset: 0; pointer-events: none; background: #10141d; opacity: 0; transition: opacity .6s; }
+#fade.on { opacity: 1; }
 .gauges { position: absolute; top: calc(12px + var(--t)); left: calc(14px + var(--l)); width: clamp(120px, 34vw, 230px); }
 .gauge { margin-bottom: 7px; font-size: 14px; line-height: 1.2; }
 .gauge i, #bossbar i { display: block; height: 11px; margin-top: 2px; background: var(--ink); border: 2px solid var(--ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }

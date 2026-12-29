@@ -156,7 +156,6 @@ Z.ui = (() => {
   let choices = null;
   function deal(run, text, chosen) {
     const { big, cards } = Z.endless.deal(run), first = !run.bosses, shownAt = performance.now();
-    $('cards').classList.toggle('clouded', !first);
     $('cards-back').hidden = !first;
     $('cards-title').textContent = first ? 'Choose an upgrade' : big ? 'Choose a big upgrade' : `Sector ${run.sector} cleared`;
     $('cards-text').textContent = text;
@@ -344,7 +343,7 @@ Z.ui = (() => {
     set('armor', Math.round(p.armor / p.maxArmor * 100) / 100, v => { width('armor')(v); document.querySelector('.armor').classList.toggle('low', v < 0.3); });
     const { run } = S, T = S.level.target;
     set('credits', run ? Math.floor(run.score) : S.credits, v => { $('credits').textContent = money(v); });
-    set('cloud', !!run && S.phase === 'won' && S.phaseTime > 2.8, v => { $('cloud').classList.toggle('on', v); }); // hides the change of sector
+    set('fade', !!run && S.phase === 'won' && S.phaseTime > 2.8, v => { $('fade').classList.toggle('on', v); }); // cleared by fadeIn
     const noun = T && { depot: 'Depots', transport: 'Supply planes', freighter: 'Supply ships', relay: 'Relays', raider: 'Raiders', searchlight: 'Searchlights', generator: 'Generators' }[T.kind];
     set('target', run ? `Sector ${run.sector}, points x${run.sector}` : `${noun} ${Math.min(S.targets, T.need)} of ${T.need}`, v => { $('target').textContent = v; });
     set('bombs', p.bombs, v => {
