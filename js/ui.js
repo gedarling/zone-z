@@ -77,7 +77,7 @@ Z.ui = (() => {
     if (text !== undefined) n.textContent = text;
     return n;
   };
-  const SCREENS = ['title', 'hangar', 'mission', 'paused', 'result', 'reset', 'nogl'];
+  const SCREENS = ['title', 'hangar', 'mission', 'cards', 'paused', 'result', 'reset', 'nogl'];
   const ENDLESS = Z.LEVELS.length; // its place in the mission list, after the zones
   let zone = Math.min(save.unlocked, Z.LEVELS.length) - 1;
 
@@ -124,7 +124,7 @@ Z.ui = (() => {
     if (zone === ENDLESS) {
       const list = el('ul');
       for (const [label, value] of longest() || []) list.append(row(label, value));
-      $('brief').replaceChildren(el('p', '', 'Sector after sector, each with a boss at the end, until you are shot down. Points are worth more the deeper you get.'), ...(save.endless ? [el('h3', '', 'Longest run'), list] : []));
+      $('brief').replaceChildren(el('p', '', 'Sector after sector, each with a boss at the end, until you are shot down. You start with a basic plane, not your own, and pick an upgrade after every boss. Points are worth more the deeper you get.'), ...(save.endless ? [el('h3', '', 'Longest run'), list] : []));
       return;
     }
     const list = el('ul');
@@ -150,6 +150,40 @@ Z.ui = (() => {
     if (!r) return;
     $('record-score').textContent = money(r.score);
     $('record-run').textContent = `Sector ${r.sector}, ${money(Z.endless.km(r.distance))} km, ${clock(r.time)}, ${r.bosses} ${r.bosses === 1 ? 'boss' : 'bosses'}`;
+  }
+
+  // Three upgrade cards. The first deal comes before launch, the rest between sectors.
+  let choices = null;
+  function deal(run, text, chosen) {
+    const { big, cards } = Z.endless.deal(run), first = !run.bosses, shownAt = performance.now();
+    $('cards').classList.toggle('clouded', !first);
+    $('cards-back').hidden = !first;
+    $('cards-title').textContent = first ? 'Choose an upgrade' : big ? 'Choose a big upgrade' : `Sector ${run.sector} cleared`;
+    $('cards-text').textContent = text;
+    $('deck').replaceChildren(...cards.map(c => {
+      const b = el('button', 'card'), pips = el('span', 'pips');
+      b.type = 'button';
+      for (let i = 0; i < c.most; i++) pips.append(el('i', i < c.from ? 'on' : i < c.level ? 'new' : ''));
+      b.append(el('span', 'kind', c.group), el('strong', '', c.name), pips, el('span', 'note', c.note));
+      b.onclick = () => {
+        if (!choices || performance.now() - shownAt < 450) return; // a tap meant for the flight must not pick one
+        choices = null;
+        Z.sound.play('buy');
+        chosen(c);
+      };
+      return b;
+    }));
+    const have = parts.filter(p => run.up[p.id]).map(p => `${p.name} ${run.up[p.id]}`);
+    if (run.up.twin) have.push('Twin laser');
+    if (run.up.superBomb) have.push('Super bombs');
+    $('fitted').textContent = have.length ? `Fitted: ${have.join(', ')}` : '';
+    choices = [...$('deck').children];
+    choices[0].focus({ preventScroll: true });
+  }
+  function cardKey(code) {
+    const step = { ArrowLeft: -1, ArrowUp: -1, KeyA: -1, KeyW: -1, ArrowRight: 1, ArrowDown: 1, KeyD: 1, KeyS: 1 }[code], n = Number(/^(?:Digit|Numpad)([1-3])$/.exec(code)?.[1]);
+    if (step) choices[(choices.indexOf(document.activeElement) + step + choices.length) % choices.length].focus();
+    else if (n) choices[n - 1]?.click();
   }
 
   // The end of an endless run.
@@ -348,5 +382,5 @@ Z.ui = (() => {
     }
   }
 
-  return { $, ENDLESS, show, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; }, get chosen() { return partOf(chosen).step.id; } };
+  return { $, ENDLESS, show, deal, cardKey, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; }, get chosen() { return partOf(chosen).step.id; } };
 })();

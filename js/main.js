@@ -5,7 +5,7 @@
   const { $, show } = Z.ui;
   const canvas = $('view'), view = Z.gl.view, save = Z.save.data;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(hover: none) and (pointer: coarse)');
-  let mode = 'title'; // title, hangar, mission, fly, paused, result
+  let mode = 'title'; // title, hangar, mission, cards, fly, paused, result
   let endedAt = 0;
 
   if (!Z.gl.init(canvas)) { show('nogl'); return; }
@@ -48,6 +48,7 @@
       if (e.code === 'Escape' || e.code === 'KeyP') pause();
     } else if (mode === 'paused' && !e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) resume();
     else if (e.code === 'Escape' && !$('reset').hidden) closeReset();
+    else if (mode === 'cards' && !e.repeat) Z.ui.cardKey(e.code);
   });
   addEventListener('keyup', e => held.delete(e.code));
 
@@ -77,13 +78,39 @@
     release();
     show(next === 'fly' ? null : next);
   }
+  // Endless mode: offer three upgrades, then carry on with the chosen one.
+  function offer(run, text, then) {
+    go('cards');
+    Z.sound.music('hangar');
+    Z.ui.deal(run, text, card => {
+      then(card);
+      if (card.id === 'laser' && !card.from) laserHint();
+      go('fly');
+    });
+  }
+  const laserHint = () => Z.ui.toast(touch.matches ? 'Tap the beam button to fire the laser' : 'Press F to fire the laser', 4000);
   function launch() {
-    const run = Z.ui.zone === Z.ui.ENDLESS ? Z.endless.begin() : null, level = run ? Z.endless.sector(run) : Z.LEVELS[Z.ui.zone];
+    if (Z.ui.zone !== Z.ui.ENDLESS) {
+      fly(Z.LEVELS[Z.ui.zone], Z.save.loadout());
+      if (Z.save.loadout().laser) laserHint();
+      return;
+    }
+    const run = Z.endless.begin();
+    offer(run, 'You start with a basic plane. Take one upgrade before you go.', card => {
+      Z.endless.take(run, card);
+      fly(Z.endless.sector(run), run.up, run);
+    });
+  }
+  function fly(level, upgrades, run) {
     Z.sound.unlock();
-    Z.game.start(level, Z.save.loadout(), {
+    Z.game.start(level, upgrades, {
       banner: Z.ui.banner,
       toast: Z.ui.toast,
       hint: () => Z.ui.toast(touch.matches ? 'Tap the arrow to fly low and hit what is below' : 'Press E to fly low and hit what is below', 4000),
+      pick(bonus) {
+        const p = Z.game.state.player;
+        offer(run, `${bonus ? `Clean flying: +${bonus.toLocaleString('en-US')} points. ` : ''}Armor ${Math.round(p.armor)} of ${p.maxArmor}, ${p.bombs} ${p.bombs === 1 ? 'bomb' : 'bombs'}.`, Z.game.onward);
+      },
       end(result) {
         Z.sound.music();
         mode = 'result';
@@ -92,7 +119,6 @@
         Z.ui.settle(result);
       },
     }, run);
-    if (Z.save.loadout().laser) Z.ui.toast(touch.matches ? 'Tap the beam button to fire the laser' : 'Press F to fire the laser', 4000);
     Z.sound.music(level.theme);
     go('fly');
   }
@@ -115,6 +141,7 @@
   $('play').onclick = () => go('hangar');
   $('to-title').onclick = () => go('title');
   $('to-mission').onclick = () => go('mission');
+  $('cards-back').onclick = () => go('mission');
   $('back').onclick = () => { go('hangar'); };
   // The question sits over the title screen, so the mode stays the same.
   const closeReset = () => { show('title'); if (!$('reset-open').hidden) $('reset-open').focus(); };
@@ -193,12 +220,12 @@
   Z.gl.resize();
   // Resizing clears the canvas, so redraw before the browser shows it.
   new ResizeObserver(() => {
-    Z.gl.resize(!['title', 'hangar', 'mission'].includes(mode));
+    Z.gl.resize(!['title', 'hangar', 'mission'].includes(mode) && !!Z.game.state);
     draw(0);
   }).observe(canvas);
   function draw(dt) {
     if (mode === 'hangar') Z.hangar.draw($('bay').getBoundingClientRect(), Z.save.loadout(), Z.ui.chosen, calm.matches);
-    else if (mode === 'title' || mode === 'mission') drawMenu(dt);
+    else if (mode === 'title' || mode === 'mission' || !Z.game.state) drawMenu(dt);
     else Z.game.render(calm.matches);
   }
   let last = performance.now();

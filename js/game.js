@@ -61,22 +61,40 @@ Z.game = (() => {
     S.hooks.banner(level.name, level.target ? level.target.label : level.place);
   }
 
-  // Endless mode: a boss is down, so patch the plane up and fly on into the next sector.
-  function onward() {
-    const { run, player: p } = S, clean = !S.rockHits;
-    if (clean) score(2000);
-    const bonus = clean ? 2000 * run.sector : 0;
-    // Citadel's prize lasts until the next boss is down.
-    if (run.prize) p.twin = p.superBomb = run.prize = false;
-    else run.prize = p.twin || p.superBomb;
+  // Endless mode: a boss is down, so patch the plane up. Returns the bonus for a clean sector.
+  function patchUp() {
+    const { run, player: p } = S, bonus = S.rockHits ? 0 : 2000 * run.sector;
+    if (bonus) score(2000);
+    // Citadel's prize lasts until the next boss is down, unless a card made it yours for good.
+    if (run.prize) { p.twin = p.superBomb = run.prize = false; refit(); }
+    else run.prize = (p.twin && !S.up('twin')) || (p.superBomb && !S.up('superBomb'));
     p.armor = Math.min(p.maxArmor, p.armor + p.maxArmor * 0.3);
-    p.bombs = Math.min(6, p.bombs + 1);
+    p.bombs = Math.min(6, p.bombs + 1 + S.up('bomb'));
+    return bonus;
+  }
+  // Fit whatever the last card added.
+  function refit() {
+    const p = S.player, armor = 100 + S.up('armor') * 25, shield = 40 + S.up('shield') * 20;
+    p.armor = S.up('patch') ? armor : p.armor + armor - p.maxArmor;
+    S.run.up.patch = 0;
+    p.shield += shield - p.maxShield;
+    p.maxArmor = armor;
+    p.maxShield = shield;
+    p.twin ||= !!S.up('twin');
+    p.superBomb ||= !!S.up('superBomb');
+    p.wingmen = [...formation(S.run.up).map(newDrone), ...p.wingmen.filter(d => d.kind === 'escortDrone')];
+  }
+  // Take a card, then fly on into the next sector.
+  function onward(card) {
+    const { run, player: p } = S;
+    Z.endless.take(run, card);
+    if (card.id === 'bomb') p.bombs = Math.min(6, p.bombs + 1);
+    refit();
     Object.assign(p, { x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0, slide: 0, safe: 2.5, lasing: 0, burn: 0 });
     for (const d of p.wingmen) d.x = undefined;
     run.sector++;
     S.arrived = S.time;
     enter(Z.endless.sector(run));
-    S.hooks.toast(bonus ? `Clean flying: +${bonus.toLocaleString('en-US')}` : 'Armor patched up, one bomb loaded', 3000);
     Z.sound.music(S.level.theme);
   }
   // Points count for more the deeper you are.
@@ -1391,7 +1409,7 @@ Z.game = (() => {
 
     // Enemy bullets
     // Wide fields hold more enemies, so each hit there costs a little less.
-    const pain = 12 * (1 + 0.2 * Math.min(S.tier, 5)) / (0.7 + 0.3 * WIDE);
+    const pain = 12 * (1 + 0.2 * Math.min(S.tier, 10)) / (0.7 + 0.3 * WIDE);
     for (const b of S.shots) {
       b.t += dt;
       b.x += b.vx * dt;
@@ -1474,8 +1492,8 @@ Z.game = (() => {
 
   function finish(won) {
     if (S.done) return;
-    if (won && S.run) { onward(); return; }
     S.done = true;
+    if (won && S.run) { S.hooks.pick(patchUp()); return; } // onward() carries on from here
     S.hooks.end({
       won, level: S.level, credits: S.credits, run: S.run, time: S.time, down: S.phase === 'dead',
       targets: S.targets, killed: S.killed, spawned: S.spawned, rockHits: S.rockHits,
@@ -1835,5 +1853,5 @@ Z.game = (() => {
     }
   }
 
-  return { start, enter, dispose, update, render, bomb, laser, dive, finish, formation, wander, get state() { return S; } };
+  return { start, enter, onward, dispose, update, render, bomb, laser, dive, finish, formation, wander, get state() { return S; } };
 })();

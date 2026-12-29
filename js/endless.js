@@ -79,13 +79,15 @@ Z.endless = (() => {
   const GIFTS = ['power', 'repair', 'shield', 'drones', 'bomb'];
   const CITADEL_FROM = 5; // it is a long fight, so not too soon
 
-  const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], score: 0, bosses: 0, kills: 0, distance: 0, prize: false });
+  const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], up: {}, score: 0, bosses: 0, kills: 0, distance: 0, prize: false });
 
   // Bosses were made for planes at different points in the game. This brings their health
   // most of the way to what suits sector n, but leaves the big ones bigger.
+  // Some are hard to get shots into, or easy, so EVEN makes the fights a similar length.
+  const EVEN = { dreadnought: 0.6, hydra: 0.8, blackout: 0.85, anvil: 1.35 };
   function heft(type, n) {
     const info = Z.ENEMIES[type], total = info.hp + (info.guns ? 4 * Z.ENEMIES[info.guns].hp : 0);
-    return (6000 * (1 + 0.25 * (n - 1)) / total) ** 0.7;
+    return (3500 * (1 + 0.4 * (n - 1)) / total) ** 0.7 * (EVEN[type] || 1);
   }
 
   // The next sector of a run. Themes don't come back until three others have been.
@@ -126,21 +128,50 @@ Z.endless = (() => {
       const local = theme.air.filter(f => suits(f, t, at));
       const f = choose(leader ? LEADERS : local.length && roll() < 0.4 ? local : AIR, t, at);
       f.put(a, Math.round(at), side(), t, leader && ++leaders % 4 ? { gift: GIFTS[gifts++ % GIFTS.length] } : {});
-      at += f.len + Math.max(3, between(10, 15) - n);
+      at += f.len + Math.max(3, between(14, 20) - 1.4 * n);
     }
     if (theme.ground.length) for (let at = 45; at < length - 35;) {
       choose(theme.ground, tight(at), at).put(a, Math.round(at), side());
-      at += Math.max(18, between(30, 40) - n * 1.5);
+      at += Math.max(17, between(38, 48) - n * 2.5);
     }
 
     return {
       name: `Sector ${n}`, place: zone.name, theme: zone.theme, palette: zone.palette, boss: zone.boss, heft: heft(zone.boss, n),
-      tier: 0.5 + 0.35 * (n - 1), seed: Math.floor(between(1, 5000)), scroll: Math.min(10.5, 9 + 0.15 * (n - 1)), length, land, script: a.list,
+      tier: 0.45 * (n - 1) + 0.06 * (n - 1) ** 2, seed: Math.floor(between(1, 5000)), scroll: Math.min(10.5, 9 + 0.15 * (n - 1)), length, land, script: a.list,
     };
   }
+
+  // ---- Upgrade cards -------------------------------------------------------
+  // A run starts with a basic plane. Before launch and after each boss you take one of
+  // three cards, one from each hangar tree. run.up holds the level of everything taken.
+  const NOTES = {
+    armor: l => `${100 + l * 25} armor, and repairs what it adds`,
+    bomb: l => `One more bomb now, and ${l + 1} after each boss`,
+  };
+  const BIG = { laser: { id: 'twin', name: 'Twin laser', note: 'Two beams at once' }, bomb: { id: 'superBomb', name: 'Super bombs', note: 'Far bigger blasts' } };
+  function deal(run) {
+    const n = run.bosses, big = n > 0 && n % 3 === 0;
+    let count = 0;
+    const pick = list => list.splice(Math.floor(Z.hash(run.seed, 500 + n, ++count) * list.length), 1)[0];
+    const piles = Z.TREES.map(tree => tree.steps.flatMap(step => {
+      const sides = step.options || [step], taken = sides.find(o => run.up[o.id]);
+      return sides.filter(o => o.id !== 'contract' && (!taken || o === taken) && (run.up[o.id] || 0) < step.costs.length).map(o => {
+        const from = run.up[o.id] || 0, level = Math.min(step.costs.length, from + (big ? 2 : 1));
+        const note = NOTES[o.id] ? NOTES[o.id](level) : o.id === 'cannon' ? o.notes.slice(from, level).join('. ') : o.notes[level - 1];
+        return { id: o.id, name: o.name, group: tree.name, from, level, most: step.costs.length, note };
+      });
+    }));
+    // Every third boss, the weapon you fire yourself can take its last step.
+    const special = big && Object.keys(BIG).find(id => run.up[id] && !run.up[BIG[id].id]);
+    const cards = piles.map((pile, i) => !i && special ? { ...BIG[special], group: Z.TREES[0].name, from: 0, level: 1, most: 1 } : pile.length ? pick(pile) : null).filter(Boolean);
+    const rest = piles.flat();
+    while (cards.length < 3 && rest.length) cards.push(pick(rest));
+    return { big, cards: cards.length ? cards : [{ id: 'patch', name: 'Full repair', group: 'Defense', from: 0, level: 1, most: 1, note: 'Every upgrade is fitted. Back to full armor' }] };
+  }
+  const take = (run, card) => { run.up[card.id] = card.level; };
 
   const open = () => Z.LEVELS.every((_, i) => Z.save.data.earned[i + 'clear']);
   const km = distance => Math.round(distance / 40);
 
-  return { begin, sector, open, km };
+  return { begin, sector, deal, take, open, km };
 })();
