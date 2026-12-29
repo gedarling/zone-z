@@ -335,7 +335,7 @@ Z.makeTerrain = level => {
       const i = ci + d * s, j = cj + far + dj; // further along only if nothing nearer will do
       if (!pads.has(keyOf(i, j)) && SPOTS[kind](i, j)) return { x: mid(i), Y: mid(j) };
     }
-    return kind === 'tank' ? site(x, Y) : { x: nearestRoute(x, Y), Y };
+    return kind === 'tank' ? site(x, Y) : { x: nearestRoute(x, Y), Y, poor: true }; // nowhere good
   }
   function reserve(x, Y, kind = 'pad') {
     const spot = site(x, Y, kind);

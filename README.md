@@ -26,6 +26,10 @@ Drones fly alongside: gun drones fire angled shots and missile drones launch see
 
 Only the light gray blocks with a bright rim are solid. Terraces, ramps, water and scenery are all below you, even in low flight. The rim is the exact edge, and hitting one costs 30 armor and shield and knocks you back. The playfield widens on wide screens, including phones held sideways, and stays narrow on phones held upright.
 
+## Endless mode
+
+Clear every zone to open **Endless** in the mission list. It strings together sectors made up as you go, each with the look, music and boss of one of the zones, until you are shot down. Between sectors you get some armor back and one bomb. Points are multiplied by the sector you are in, and a sector flown without touching rock pays a bonus. The title screen shows your best score and longest run.
+
 ## GitHub Pages
 
 The site is the root of the repository. In **Settings > Pages**, choose **Deploy from a branch**, then your branch and `/ (root)`. All paths are relative, so it works from `username.github.io/repo-name/`. The `.nojekyll` file tells Pages to serve the files as they are.
@@ -35,6 +39,7 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 | File | What it does |
 |---|---|
 | `js/data.js` | Upgrade trees, weapons, enemy stats and the zones |
+| `js/endless.js` | Endless mode: builds each sector from formations |
 | `js/game.js` | The flight: player, enemy behavior, bosses, bullets, pickups, drawing |
 | `js/terrain.js` | The tiled ground, the solid blocks on it, and collision with them |
 | `js/models.js` | Aircraft and buildings, built from facets in code |
@@ -55,6 +60,8 @@ Add an entry to `Z.LEVELS` in `js/data.js`:
 - `seed` picks a different landscape.
 - `script` lists what appears and where. `one` places a single enemy, `line` a row, and `stream` a column. `x` runs from -12 to 12 and stretches to fit wide screens. `gift` makes an enemy drop a chosen power-up.
 - `target` is the zone's objective, and `boss` names an entry in `Z.ENEMIES`.
+
+A new zone also needs an entry for its theme in `js/endless.js` if the theme is new.
 
 A new enemy needs stats in `Z.ENEMIES`, a model in `js/models.js`, and a function in `BRAINS` in `js/game.js`, all under the same name.
 

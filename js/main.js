@@ -54,7 +54,7 @@
   canvas.addEventListener('pointerdown', e => {
     if (mode !== 'fly' || finger || e.button) return;
     const p = Z.game.state.player;
-    finger = { id: e.pointerId, px: e.clientX, py: e.clientY, x: p.x, y: Z.game.state.time < 1.2 ? -10 : p.y }; // the fly-in ends at y = -10
+    finger = { id: e.pointerId, px: e.clientX, py: e.clientY, x: p.x, y: Z.game.state.time - Z.game.state.arrived < 1.2 ? -10 : p.y }; // the fly-in ends at y = -10
     try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
   });
   canvas.addEventListener('pointermove', e => {
@@ -78,7 +78,7 @@
     show(next === 'fly' ? null : next);
   }
   function launch() {
-    const level = Z.LEVELS[Z.ui.zone];
+    const run = Z.ui.zone === Z.ui.ENDLESS ? Z.endless.begin() : null, level = run ? Z.endless.sector(run) : Z.LEVELS[Z.ui.zone];
     Z.sound.unlock();
     Z.game.start(level, Z.save.loadout(), {
       banner: Z.ui.banner,
@@ -91,13 +91,14 @@
         release();
         Z.ui.settle(result);
       },
-    });
+    }, run);
     if (Z.save.loadout().laser) Z.ui.toast(touch.matches ? 'Tap the beam button to fire the laser' : 'Press F to fire the laser', 4000);
     Z.sound.music(level.theme);
     go('fly');
   }
   function pause() {
     if (mode !== 'fly') return;
+    $('abandon').textContent = Z.game.state.run ? 'End run, keep credits' : 'Return to hangar, keep credits';
     go('paused');
     Z.sound.suspend();
   }
@@ -126,6 +127,7 @@
   $('to-hangar').onclick = () => { if (performance.now() - endedAt > 700) toHangar(); };
   $('abandon').onclick = () => {
     Z.sound.unlock();
+    if (Z.game.state.run) { Z.game.finish(false); return; }
     if (Z.game.state.phase === 'won') { Z.game.finish(true); return; } // already won: pay out in full
     save.credits += Z.game.state.credits;
     Z.save.write();
@@ -153,15 +155,16 @@
   // ==== Behind the menus: your plane over the selected zone =================
   let backdrop = null, backdropZone = -1, backdropWidth = 0, backdropView = 0, drift = 0;
   function drawMenu(dt) {
+    const L = Z.LEVELS[Z.ui.zone] || Z.LEVELS.find(l => l.theme === 'clouds'); // endless flies over the clouds
     if (backdropZone !== Z.ui.zone || backdropWidth !== Z.FIELD_W || view.halfW > backdropView + 1) {
       backdrop?.dispose();
       backdropZone = Z.ui.zone;
-      backdrop = Z.makeTerrain(Z.LEVELS[backdropZone]);
+      backdrop = Z.makeTerrain(L);
       backdropWidth = Z.FIELD_W;
       backdropView = view.halfW;
-      drift = Z.LEVELS[backdropZone].land[2][0] - 10;
+      drift = L.land[2][0] - 10;
     }
-    const L = Z.LEVELS[backdropZone], M = Z.models.list, t = performance.now() / 1000;
+    const M = Z.models.list, t = performance.now() / 1000;
     drift += dt * (calm.matches ? 0 : 5);
     if (drift > L.length) drift = 0;
     view.camX = 0;

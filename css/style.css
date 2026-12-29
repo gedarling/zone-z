@@ -101,6 +101,11 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
   background-clip: text;
   filter: drop-shadow(0 4px 0 var(--ink)) drop-shadow(0 0 18px rgba(14, 17, 24, .7));
 }
+#records { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 28px; padding: 10px 18px; background: rgba(14, 17, 24, .72); }
+#records div { display: flex; gap: 8px; white-space: nowrap; }
+@media (max-width: 480px) { #records { order: -1; font-size: 14px; padding: 8px 12px; } #title h1 { order: -2; } } /* there is room under the name */
+#records dt { color: var(--dim); }
+#record-score { color: var(--gold); font-weight: 700; }
 #title .menu { margin-top: auto; display: grid; gap: 12px; justify-items: center; }
 #title .primary { min-width: 260px; }
 .options { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
@@ -189,6 +194,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 #zones button:disabled { color: #7f89a0; cursor: default; }
 #brief { margin-top: 16px; }
 #brief p { margin-bottom: 14px; color: var(--dim); }
+#brief h3 { margin-bottom: 6px; }
 #brief li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--line); }
 #brief li .num { color: var(--gold); white-space: nowrap; }
 
@@ -220,11 +226,16 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 #result-text, #reset-text { color: var(--dim); }
 #ledger li, .total { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 #ledger .missed { color: #8f99af; }
+#ledger .top { font-size: 24px; font-weight: 700; }
+#ledger .top .num { color: var(--gold); }
 .total { border: 0; font-size: 24px; font-weight: 700; }
 .total .num { color: var(--gold); }
 
 /* ---- In flight ---- */
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 0 3px var(--ink), 0 1px 2px var(--ink), 0 0 8px var(--ink); -webkit-user-select: none; user-select: none; }
+/* Endless mode flies through cloud from one sector to the next. */
+#cloud { position: absolute; inset: 0; background: #c9d4df; opacity: 0; transition: opacity .6s; }
+#cloud.on { opacity: 1; }
 .gauges { position: absolute; top: calc(12px + var(--t)); left: calc(14px + var(--l)); width: clamp(120px, 34vw, 230px); }
 .gauge { margin-bottom: 7px; font-size: 14px; line-height: 1.2; }
 .gauge i, #bossbar i { display: block; height: 11px; margin-top: 2px; background: var(--ink); border: 2px solid var(--ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }

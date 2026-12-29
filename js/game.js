@@ -20,15 +20,16 @@ Z.game = (() => {
 
   // ==== Setup ===============================================================
   // Start a flight. The plane, credits and weapons last until it ends. A flight can go
-  // on through several levels: enter() swaps in the next one.
-  function start(level, upgrades, hooks) {
+  // on through several levels: enter() swaps in the next one. An endless one also has a
+  // `run`, from Z.endless, which keeps its score.
+  function start(level, upgrades, hooks, run = null) {
     dispose();
     const up = id => upgrades[id] || 0;
     FW = Z.FIELD_W;
     WIDE = FW / 12;
     const armor = 100 + up('armor') * 25, shield = 40 + up('shield') * 20;
     S = {
-      hooks, up, time: 0, credits: 0, luck: 0.3,
+      hooks, up, run, time: 0, arrived: 0, credits: 0, luck: 0.3,
       player: {
         x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0,
         armor, maxArmor: armor, shield, maxShield: shield, shieldDelay: 0,
@@ -44,7 +45,7 @@ Z.game = (() => {
   function enter(level) {
     S.terrain?.dispose();
     Object.assign(S, {
-      level, tier: level.tier, terrain: Z.makeTerrain(level), queue: populate(level),
+      level, tier: level.tier, fierce: Math.min(level.tier, 3), terrain: Z.makeTerrain(level), queue: populate(level),
       dist: 0, phase: 'fly', phaseTime: 0, done: false, boss: null, bossHp: 0, wreck: null,
       enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [],
       dark: 0, pace: 1, shake: 0,
@@ -56,8 +57,30 @@ Z.game = (() => {
       const info = Z.ENEMIES[s.type];
       if (info.ground && standing(info) === kind) s.spot = S.terrain.reserve(s.x, s.Y, kind);
     }
-    S.hooks.banner(level.name, level.target.label);
+    if (S.run) S.queue = S.queue.filter(s => !s.spot?.poor); // made-up land doesn't always have room
+    S.hooks.banner(level.name, level.target ? level.target.label : level.place);
   }
+
+  // Endless mode: a boss is down, so patch the plane up and fly on into the next sector.
+  function onward() {
+    const { run, player: p } = S, clean = !S.rockHits;
+    if (clean) score(2000);
+    const bonus = clean ? 2000 * run.sector : 0;
+    // Citadel's prize lasts until the next boss is down.
+    if (run.prize) p.twin = p.superBomb = run.prize = false;
+    else run.prize = p.twin || p.superBomb;
+    p.armor = Math.min(p.maxArmor, p.armor + p.maxArmor * 0.3);
+    p.bombs = Math.min(6, p.bombs + 1);
+    Object.assign(p, { x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0, slide: 0, safe: 2.5, lasing: 0, burn: 0 });
+    for (const d of p.wingmen) d.x = undefined;
+    run.sector++;
+    S.arrived = S.time;
+    enter(Z.endless.sector(run));
+    S.hooks.toast(bonus ? `Clean flying: +${bonus.toLocaleString('en-US')}` : 'Armor patched up, one bomb loaded', 3000);
+    Z.sound.music(S.level.theme);
+  }
+  // Points count for more the deeper you are.
+  function score(n) { if (S.run) S.run.score += n * S.run.sector; }
 
   const standing = info => info.sea ? 'sea' : info.tracks ? 'tank' : 'pad'; // the kind of spot it needs
 
@@ -66,7 +89,7 @@ Z.game = (() => {
   function populate({ script, target }) {
     const out = [];
     script.forEach((s, i) => {
-      const odds = s.type === target.kind ? 0.45 : PAIRED.includes(s.type) ? 0.22 : 0;
+      const odds = s.type === target?.kind ? 0.45 : PAIRED.includes(s.type) ? 0.22 : 0;
       out.push({ ...s, x: s.x * WIDE });
       if (WIDE < 1.35 || Z.hash(i, 7) > odds) return;
       const x = Math.abs(s.x) < 2 ? (Z.hash(i, 8) < 0.5 ? -7 : 7) : -s.x;
@@ -182,7 +205,7 @@ Z.game = (() => {
   const beamsOf = p => p.twin ? [p.x - Z.LASER.twin, p.x + Z.LASER.twin] : [p.x];
   function laser() {
     const p = S.player;
-    if (!S.up('laser') || p.laser > 0 || S.phase === 'dead' || S.phase === 'won' || S.time < 1) return;
+    if (!S.up('laser') || p.laser > 0 || S.phase === 'dead' || S.phase === 'won' || S.time - S.arrived < 1) return;
     p.laser = Z.LASER.recharge[S.up('laser')];
     p.lasing = Z.LASER.charge + Z.LASER.burn;
     sfx('charge');
@@ -282,7 +305,7 @@ Z.game = (() => {
     p.kx *= Math.exp(-6 * dt);
     p.ky *= Math.exp(-6 * dt);
     p.x = clamp(p.x + (p.vx + p.kx) * dt, -FW + 0.9, FW - 0.9);
-    if (S.time < 1.2) p.y += (-10 - p.y) * Math.min(1, dt * 4); // fly in from below
+    if (S.time - S.arrived < 1.2) p.y += (-10 - p.y) * Math.min(1, dt * 4); // fly in from below
     else p.y = clamp(p.y + (p.vy + p.ky) * dt, -FH + 2.6, FH - 3);
     p.roll += (clamp(p.vx / top, -1, 1) * 0.75 - p.roll) * Math.min(1, dt * 10);
 
@@ -357,7 +380,7 @@ Z.game = (() => {
     const info = Z.ENEMIES[type];
     const e = {
       type, info, x, y, x0: x, vx: 0, vy: 0, yaw: Math.PI, roll: 0, t: 0, flash: 0, scale: 1,
-      hp: info.hp * (info.boss || info.part ? 1 : 1 + 0.5 * S.tier), r: info.r, seed: Math.random() * TAU, clock: {}, ...opts,
+      hp: info.hp * (info.boss || info.part ? S.level.heft || 1 : 1 + 0.5 * S.tier), r: info.r, seed: Math.random() * TAU, clock: {}, ...opts,
     };
     e.maxHp = e.hp;
     if (info.ground) {
@@ -408,7 +431,7 @@ Z.game = (() => {
   const aim = e => Math.atan2(S.player.y - e.y, S.player.x - e.x);
   function shoot(x, y, angle, speed, r = 0.36) {
     if (S.shots.length > 500 || S.phase === 'dead' || S.phase === 'won') return;
-    const v = speed * (1 + 0.08 * S.tier);
+    const v = speed * (1 + 0.08 * S.fierce); // capped, so bullets can always be dodged
     S.shots.push({ x, y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, r, t: 0 });
   }
   function fan(x, y, angle, n, spread, speed) {
@@ -517,7 +540,7 @@ Z.game = (() => {
     // Gunship: spread fans.
     hornet(e, dt) {
       hover(e, dt, 10, 3.5, 11);
-      if (e.t < 11 && every(e, 'fan', 1.9, dt, 1.4)) fan(e.x, e.y - 1.3, aim(e), 5 + Math.floor(S.tier), 0.2, 8.5);
+      if (e.t < 11 && every(e, 'fan', 1.9, dt, 1.4)) fan(e.x, e.y - 1.3, aim(e), 5 + Math.floor(S.fierce), 0.2, 8.5);
     },
     // Lines up above you, warns, then fires a beam straight down.
     lancer(e, dt) {
@@ -1169,6 +1192,7 @@ Z.game = (() => {
     if (info.head && headsDown() < 3) { // the others fight on
       S.beams = S.beams.filter(b => b.e !== e);
       earn(info.value);
+      score(info.value);
       explode(e.x, e.y, 3);
       S.shake = 1;
       S.hooks.banner(headsDown() === 1 ? 'Two heads left' : 'One head left', '');
@@ -1178,6 +1202,8 @@ Z.game = (() => {
       S.phase = 'won';
       S.phaseTime = 0;
       earn(info.value);
+      score(info.value);
+      if (S.run) S.run.bosses++;
       S.shots.length = S.beams.length = S.shells.length = 0;
       S.shake = 1.2;
       for (const other of S.enemies) if (!other.gone) { other.gone = true; explode(other.x, other.y, 1); }
@@ -1188,12 +1214,15 @@ Z.game = (() => {
       return;
     }
     S.beams = S.beams.filter(b => b.e !== e);
-    earn(e.launched ? 10 : info.value); // a boss is not a bank
+    const worth = e.launched ? 10 : info.value; // a boss is not a bank
+    earn(worth);
+    score(worth);
     if (counts(e)) {
       S.killed++;
+      if (S.run) S.run.kills++;
       if (S.phase !== 'dead') S.player.armor = Math.min(S.player.maxArmor, S.player.armor + 0.5 * S.up('repair'));
     }
-    if (e.type === S.level.target.kind && !e.launched) {
+    if (e.type === S.level.target?.kind && !e.launched) {
       S.targets++;
       if (S.targets === S.level.target.need) S.hooks.banner('Objective complete', S.level.target.label);
     }
@@ -1280,6 +1309,7 @@ Z.game = (() => {
 
     // Arrivals
     if (S.phase === 'fly') {
+      if (S.run) { S.run.distance += S.level.scroll * dt; score(S.level.scroll * dt); }
       // Ground targets are further from the camera, so they come into view earlier.
       // Worked out live, because turning a phone changes how far ahead you can see.
       const G = S.terrain.GROUND, groundAhead = view.camY + view.halfH * (CAM - G) / CAM - G * Z.TILT + 9;
@@ -1295,9 +1325,7 @@ Z.game = (() => {
       if (S.dist >= S.level.length && !S.enemies.some(e => !e.info.ground && e.type !== 'mine')) {
         S.phase = 'boss';
         S.boss = spawn(S.level.boss, 0, view.top + 8);
-        if (S.level.boss === 'leviathan') for (let i = 0; i < 4; i++) spawn('arm', 0, 40, { parent: S.boss, slot: i });
-        if (S.level.boss === 'dreadnought') for (let i = 0; i < 4; i++) spawn('gunmount', 0, 40, { parent: S.boss, slot: i });
-        if (S.level.boss === 'citadel') for (let i = 0; i < 4; i++) spawn('citadelGun', 0, 40, { parent: S.boss, slot: i });
+        if (S.boss.info.guns) for (let i = 0; i < 4; i++) spawn(S.boss.info.guns, 0, 40, { parent: S.boss, slot: i });
         S.bossHp = S.enemies.reduce((sum, e) => sum + (e.info.boss || e.info.part ? e.maxHp : 0), 0);
         S.hooks.banner('Warning', S.boss.info.boss + ' approaching');
         Z.sound.music(S.level.theme, true);
@@ -1363,7 +1391,7 @@ Z.game = (() => {
 
     // Enemy bullets
     // Wide fields hold more enemies, so each hit there costs a little less.
-    const pain = 12 * (1 + 0.2 * S.tier) / (0.7 + 0.3 * WIDE);
+    const pain = 12 * (1 + 0.2 * Math.min(S.tier, 5)) / (0.7 + 0.3 * WIDE);
     for (const b of S.shots) {
       b.t += dt;
       b.x += b.vx * dt;
@@ -1446,9 +1474,10 @@ Z.game = (() => {
 
   function finish(won) {
     if (S.done) return;
+    if (won && S.run) { onward(); return; }
     S.done = true;
     S.hooks.end({
-      won, level: S.level, credits: S.credits,
+      won, level: S.level, credits: S.credits, run: S.run, time: S.time, down: S.phase === 'dead',
       targets: S.targets, killed: S.killed, spawned: S.spawned, rockHits: S.rockHits,
     });
   }

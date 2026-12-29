@@ -4,7 +4,9 @@
 Z.save = (() => {
   const KEY = 'zone-z-save';
   // upgrades: level of each step. picks: the chosen side of each fork.
-  const fresh = () => ({ version: 6, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, effects: true, music: true, autofire: true });
+  // endless: { score, sector, distance, time, bosses }, the best score and the longest run,
+  // which can be from different flights.
+  const fresh = () => ({ version: 6, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, endless: null, effects: true, music: true, autofire: true });
   let data = fresh();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
@@ -22,6 +24,10 @@ Z.save = (() => {
         if (u.options?.some(o => o.id === saved.picks?.[u.id])) data.picks[u.id] = saved.picks[u.id];
       }
       if (saved.earned && typeof saved.earned === 'object') data.earned = saved.earned;
+      if (saved.endless && typeof saved.endless === 'object') {
+        data.endless = {};
+        for (const k of ['score', 'sector', 'distance', 'time', 'bosses']) data.endless[k] = whole(saved.endless[k], 1e12);
+      }
       // Older saves have one switch for all sound.
       for (const k of ['effects', 'music']) data[k] = (saved[k] ?? saved.sound) !== false;
       data.autofire = saved.autofire !== false;
@@ -72,6 +78,7 @@ Z.ui = (() => {
     return n;
   };
   const SCREENS = ['title', 'hangar', 'mission', 'paused', 'result', 'reset', 'nogl'];
+  const ENDLESS = Z.LEVELS.length; // its place in the mission list, after the zones
   let zone = Math.min(save.unlocked, Z.LEVELS.length) - 1;
 
   // Show one screen (or none, in flight) and put focus on its main button.
@@ -80,7 +87,7 @@ Z.ui = (() => {
     $('hud').hidden = !(name === null || name === 'paused');
     if (name === 'hangar') drawHangar();
     if (name === 'mission') drawMissions();
-    if (name === 'title') $('reset-open').hidden = !Z.save.started();
+    if (name === 'title') { $('reset-open').hidden = !Z.save.started(); drawRecords(); }
     if (name) {
       $(name).scrollTop = 0;
       $(name).querySelector('.primary')?.focus({ preventScroll: true });
@@ -104,16 +111,22 @@ Z.ui = (() => {
 
   // ---- Missions ------------------------------------------------------------
   function drawMissions() {
-    $('zones').replaceChildren(...Z.LEVELS.map((L, i) => {
-      const locked = i >= save.unlocked;
+    $('zones').replaceChildren(...[...Z.LEVELS, { name: 'Endless' }].map((L, i) => {
+      const endless = i === ENDLESS, locked = endless ? !Z.endless.open() : i >= save.unlocked;
       const b = el('button');
       b.type = 'button';
       b.disabled = locked;
       b.setAttribute('aria-pressed', i === zone);
-      b.append(el('span', '', L.name), el('span', '', locked ? 'Locked' : save.earned[i + 'clear'] ? 'Cleared' : ''));
+      b.append(el('span', '', L.name), el('span', '', locked ? (endless ? 'Clear every zone' : 'Locked') : endless ? (save.endless ? `Best ${money(save.endless.score)}` : '') : save.earned[i + 'clear'] ? 'Cleared' : ''));
       b.onclick = () => { zone = i; Z.sound.play('click'); drawMissions(); $('zones').children[i].focus(); };
       return b;
     }));
+    if (zone === ENDLESS) {
+      const list = el('ul');
+      for (const [label, value] of longest() || []) list.append(row(label, value));
+      $('brief').replaceChildren(el('p', '', 'Sector after sector, each with a boss at the end, until you are shot down. Points are worth more the deeper you get.'), ...(save.endless ? [el('h3', '', 'Longest run'), list] : []));
+      return;
+    }
     const list = el('ul');
     for (const o of objectives(zone)) {
       const li = el('li');
@@ -121,6 +134,37 @@ Z.ui = (() => {
       list.append(li);
     }
     $('brief').replaceChildren(el('p', '', Z.LEVELS[zone].brief), list);
+  }
+
+  // ---- Endless records -----------------------------------------------------
+  const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const row = (label, value, cls = '') => {
+    const li = el('li', cls);
+    li.append(el('span', '', label), el('span', 'num', value));
+    return li;
+  };
+  const longest = (r = save.endless) => r && [['Sector reached', r.sector], ['Distance', `${money(Z.endless.km(r.distance))} km`], ['Time', clock(r.time)], ['Bosses beaten', r.bosses]];
+  function drawRecords() {
+    const r = save.endless;
+    $('records').hidden = !r;
+    if (!r) return;
+    $('record-score').textContent = money(r.score);
+    $('record-run').textContent = `Sector ${r.sector}, ${money(Z.endless.km(r.distance))} km, ${clock(r.time)}, ${r.bosses} ${r.bosses === 1 ? 'boss' : 'bosses'}`;
+  }
+
+  // The end of an endless run.
+  function settleRun({ run, time, credits, down }) {
+    const old = save.endless, score = Math.floor(run.score), now = { sector: run.sector, distance: Math.round(run.distance), time: Math.round(time), bosses: run.bosses };
+    const best = score > 0 && score > (old?.score || 0), far = now.distance > (old?.distance || 0);
+    save.endless = { ...(far || !old ? now : old), score: best ? score : old?.score || 0 };
+    save.credits += credits;
+    Z.save.write();
+    $('result-title').textContent = `${down ? 'Shot down' : 'Run ended'} in sector ${run.sector}`;
+    $('result-text').textContent = best && far ? 'Your best score and your longest run.' : best ? 'Your best score.' : far ? 'Your longest run.' : `Your best score is ${money(old.score)}.`;
+    $('ledger').replaceChildren(row('Score', money(score), 'top'), ...longest(now).slice(1).map(([label, value]) => row(label, value)), row('Kills', money(run.kills)));
+    $('result-total').textContent = money(credits);
+    $('result-earned').textContent = 'Credits earned';
+    show('result');
   }
 
   // ---- Hangar --------------------------------------------------------------
@@ -209,6 +253,9 @@ Z.ui = (() => {
 
   // ---- Results -------------------------------------------------------------
   function settle(r) {
+    if (r.run) { settleRun(r); return; }
+    $('result-earned').textContent = 'Earned';
+    const early = !Z.endless.open();
     const L = r.level, index = Z.LEVELS.indexOf(L), last = index === Z.LEVELS.length - 1;
     let total = r.credits;
     const rows = [['Kills and salvage', r.credits, true]];
@@ -226,7 +273,7 @@ Z.ui = (() => {
 
     $('result-title').textContent = r.won ? (last ? 'Zone Z has fallen' : `${L.name} cleared`) : 'Shot down';
     $('result-text').textContent = r.won
-      ? (last ? 'The fortress is gone. Every zone is open to fly again.' : `${Z.LEVELS[index + 1].name} is open.`)
+      ? (last ? `The fortress is gone. ${early && Z.endless.open() ? 'Endless is open: see how far you can get.' : 'Every zone is open to fly again.'}` : `${Z.LEVELS[index + 1].name} is open.`)
       : 'You keep what you earned. Upgrade and go again.';
     $('ledger').replaceChildren(...rows.map(([label, amount, met]) => {
       const li = el('li', met ? '' : 'missed');
@@ -261,9 +308,11 @@ Z.ui = (() => {
     const p = S.player;
     set('shield', Math.min(1, Math.round(p.shield / p.maxShield * 100) / 100), width('shield'));
     set('armor', Math.round(p.armor / p.maxArmor * 100) / 100, v => { width('armor')(v); document.querySelector('.armor').classList.toggle('low', v < 0.3); });
-    set('credits', S.credits, v => { $('credits').textContent = money(v); });
-    const T = S.level.target, noun = { depot: 'Depots', transport: 'Supply planes', freighter: 'Supply ships', relay: 'Relays', raider: 'Raiders', searchlight: 'Searchlights', generator: 'Generators' }[T.kind];
-    set('target', `${noun} ${Math.min(S.targets, T.need)} of ${T.need}`, v => { $('target').textContent = v; });
+    const { run } = S, T = S.level.target;
+    set('credits', run ? Math.floor(run.score) : S.credits, v => { $('credits').textContent = money(v); });
+    set('cloud', !!run && S.phase === 'won' && S.phaseTime > 2.8, v => { $('cloud').classList.toggle('on', v); }); // hides the change of sector
+    const noun = T && { depot: 'Depots', transport: 'Supply planes', freighter: 'Supply ships', relay: 'Relays', raider: 'Raiders', searchlight: 'Searchlights', generator: 'Generators' }[T.kind];
+    set('target', run ? `Sector ${run.sector}, points x${run.sector}` : `${noun} ${Math.min(S.targets, T.need)} of ${T.need}`, v => { $('target').textContent = v; });
     set('bombs', p.bombs, v => {
       $('bombs').textContent = v;
       $('bomb').classList.toggle('empty', !v);
@@ -299,5 +348,5 @@ Z.ui = (() => {
     }
   }
 
-  return { $, show, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; }, get chosen() { return partOf(chosen).step.id; } };
+  return { $, ENDLESS, show, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; }, get chosen() { return partOf(chosen).step.id; } };
 })();

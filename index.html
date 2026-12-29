@@ -15,6 +15,7 @@
 <canvas id="view" role="img" aria-label="Zone Z game view"></canvas>
 
 <div id="hud" hidden>
+  <div id="cloud"></div>
   <div class="gauges">
     <div class="gauge shield"><span>Shield</span><i><b id="shield"></b></i></div>
     <div class="gauge armor"><span>Armor</span><i><b id="armor"></b></i></div>
@@ -44,6 +45,10 @@
       <button class="quiet" id="reset-open" type="button">Reset progress</button>
     </div>
   </div>
+  <dl id="records" hidden>
+    <div><dt>Endless best</dt><dd id="record-score" class="num"></dd></div>
+    <div><dt>Longest run</dt><dd id="record-run" class="num"></dd></div>
+  </dl>
   <dl class="keys">
     <div class="for-keys"><dt>Move</dt><dd>WASD or arrow keys</dd></div>
     <div class="for-keys"><dt>Fly high or low</dt><dd>E or C</dd></div>
@@ -109,7 +114,7 @@
     <h2 id="result-title"></h2>
     <p id="result-text"></p>
     <ul id="ledger"></ul>
-    <p class="total"><span>Earned</span><span id="result-total" class="num"></span></p>
+    <p class="total"><span id="result-earned">Earned</span><span id="result-total" class="num"></span></p>
     <button class="primary" id="to-hangar" type="button">Continue to hangar</button>
   </div>
 </section>
@@ -117,7 +122,7 @@
 <section id="reset" class="screen modal" role="alertdialog" aria-labelledby="reset-title" aria-describedby="reset-text" hidden>
   <div class="panel">
     <h2 id="reset-title">Reset progress?</h2>
-    <p id="reset-text">This erases your credits, upgrades, unlocked zones and completed objectives. You can't undo it. Your sound, music and auto-fire settings stay as they are.</p>
+    <p id="reset-text">This erases your credits, upgrades, unlocked zones, completed objectives and endless records. You can't undo it. Your sound, music and auto-fire settings stay as they are.</p>
     <button class="primary" id="reset-cancel" type="button">Keep my progress</button>
     <button class="quiet danger" id="reset-confirm" type="button">Erase and start over</button>
   </div>
@@ -136,6 +141,7 @@
 <script src="js/models.js"></script>
 <script src="js/terrain.js"></script>
 <script src="js/data.js"></script>
+<script src="js/endless.js"></script>
 <script src="js/music.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/game.js"></script>

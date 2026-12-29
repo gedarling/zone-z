@@ -90,6 +90,7 @@ Z.BOMB = { boss: 220, rest: 130, superBoss: 800, superRest: 400, burn: 2 };
 
 // ---- Enemies ---------------------------------------------------------------
 // r: hit radius. value: credits. drop: chance weight towards the next power-up.
+// guns: a boss's four turrets, which have their own health.
 Z.ENEMIES = {
   dart: { hp: 10, r: 0.95, value: 40, drop: 0.07 },
   viper: { hp: 14, r: 1.0, value: 45, drop: 0.07 },
@@ -122,10 +123,10 @@ Z.ENEMIES = {
   depot: { hp: 45, r: 1.4, value: 100, drop: 0.1, ground: true, salvage: 3 },
   generator: { hp: 80, r: 1.4, value: 140, drop: 0.15, ground: true, salvage: 4 },
   anvil: { hp: 2700, r: 2, value: 1500, boss: 'Anvil', circles: [[0, 1.5, 1.5], [0, -1.5, 1.5], [-3, -0.4, 1.2], [3, -0.4, 1.2], [-5.4, -0.8, 1.2], [5.4, -0.8, 1.2]] },
-  leviathan: { hp: 3800, r: 3.4, value: 2500, boss: 'Leviathan' },
+  leviathan: { hp: 3800, r: 3.4, value: 2500, boss: 'Leviathan', guns: 'arm' },
   arm: { hp: 560, r: 1.5, value: 250, drop: 0.35, part: true },
   // A battleship. Its turrets go first, then the submarine inside breaks out. `sea` puts it down on the water.
-  dreadnought: { hp: 2600, r: 2, value: 2400, boss: 'Dreadnought', sea: true, circles: [[0, 3.9, 1.5], [0, 1.3, 1.8], [0, -1.3, 1.8], [0, -3.9, 1.5]] },
+  dreadnought: { hp: 2600, r: 2, value: 2400, boss: 'Dreadnought', guns: 'gunmount', sea: true, circles: [[0, 3.9, 1.5], [0, 1.3, 1.8], [0, -1.3, 1.8], [0, -3.9, 1.5]] },
   gunmount: { hp: 460, r: 1.6, value: 250, drop: 0.35, sea: true, part: true },
   // Splits into its three heads at half health. They share what is left.
   hydra: { hp: 7200, r: 2, value: 800, boss: 'Hydra', splits: 0.5, circles: [[0, 2.6, 1.3], [0, 0, 1.7], [-4.2, -0.4, 2], [4.2, -0.4, 2]] },
@@ -137,7 +138,7 @@ Z.ENEMIES = {
   blackout: { hp: 8800, r: 2, value: 3600, boss: 'Blackout', circles: [[-3.2, 2.8, 1.5], [3.2, 2.8, 1.5], [-3.2, 0, 1.7], [3.2, 0, 1.7], [-3.2, -3, 1.4], [3.2, -3, 1.4], [0, 0, 1.7]] },
   // A flying fortress in four sections, one for each phase. `floors` is how much health is
   // left when the hangar and then the furnace are finished. Its guns have health of their own.
-  citadel: { hp: 12000, r: 2, value: 5000, boss: 'Citadel', floors: [1, 0.72, 0.38, 0] },
+  citadel: { hp: 12000, r: 2, value: 5000, boss: 'Citadel', guns: 'citadelGun', floors: [1, 0.72, 0.38, 0] },
   citadelGun: { hp: 500, r: 1.6, value: 250, drop: 0.3, sea: true, part: true },
 };
 

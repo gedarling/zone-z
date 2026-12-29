@@ -1,0 +1,146 @@
+// Endless mode: sectors made up as you go, one after another until you are shot down.
+//
+// Each sector borrows the look, music and boss of one of the zones. The land and the
+// enemies are new every time, but the enemies come in the hand-made formations below.
+// Everything about a run follows from its seed.
+'use strict';
+
+Z.endless = (() => {
+  // where: 'open' keeps a formation out of gorges. `from` is the first sector it can appear
+  // in, and `len` is how much distance it takes up. s is 1 or -1, to mirror it. t is true
+  // between walls.
+  const AIR = [
+    { len: 20, where: 'open', put: (a, Y, s) => a.stream(Y, 'dart', -8 * s, 5, 4, { turn: s }) },
+    { len: 24, where: 'open', from: 2, put: (a, Y, s) => a.stream(Y, 'dart', -9 * s, 5, 4, { turn: s }).stream(Y + 8, 'dart', 9 * s, 5, 4, { turn: -s }) },
+    { len: 12, where: 'open', put: (a, Y) => a.line(Y, 'dart', [-8, -3, 3, 8]) },
+    { len: 24, put: (a, Y, s, t) => a.stream(Y, 'viper', 0, t ? 5 : 6, 4, { amp: t ? 2.5 : 6 }) },
+    { len: 22, where: 'open', from: 3, put: (a, Y, s) => a.stream(Y, 'viper', -5 * s, 5, 4, { amp: 3 }).stream(Y + 4, 'viper', 5 * s, 5, 4, { amp: 3 }) },
+    { len: 14, put: (a, Y, s, t) => a.line(Y, 'wasp', t ? [-4, 0, 4] : [-8, 0, 8]) },
+    { len: 18, where: 'open', from: 4, put: (a, Y) => a.line(Y, 'wasp', [-9, -5, 0, 5, 9]) },
+    { len: 20, from: 3, put: (a, Y, s, t) => a.line(Y, 'wasp', t ? [-3, 3] : [-6, 6]).stream(Y + 6, 'dart', 0, 4, 3, { amp: 2 }) },
+  ];
+  // Bigger aircraft, one of which carries a power-up.
+  const LEADERS = [
+    { len: 16, put: (a, Y, s, t, gift) => a.one(Y, 'hornet', 0, gift) },
+    { len: 18, put: (a, Y, s, t, gift) => a.one(Y, 'hammer', 0, gift) },
+    { len: 18, put: (a, Y, s, t, gift) => a.one(Y, 'lancer', 0, gift) },
+    { len: 20, from: 2, put: (a, Y, s, t, gift) => a.one(Y, 'pinwheel', 0, gift) },
+    { len: 22, where: 'open', from: 2, put: (a, Y, s, t, gift) => a.one(Y, 'hornet', -5 * s, gift).one(Y, 'lancer', 5 * s) },
+    { len: 24, where: 'open', from: 3, put: (a, Y, s, t, gift) => a.one(Y, 'hammer', 5 * s, gift).one(Y + 4, 'pinwheel', -5 * s) },
+    { len: 24, where: 'open', from: 5, put: (a, Y, s, t, gift) => a.one(Y, 'pinwheel', -5 * s, gift).one(Y, 'pinwheel', 5 * s).line(Y + 10, 'wasp', [-8, 0, 8]) },
+    { len: 24, where: 'open', from: 6, put: (a, Y, s, t, gift) => a.line(Y, 'lancer', [-6, 6]).one(Y + 5, 'hammer', 0, gift) },
+  ];
+  const MINES = [
+    { len: 34, from: 2, put: (a, Y, s) => a.one(Y, 'mine', -5 * s).one(Y + 14, 'mine', 4 * s).one(Y + 28, 'mine', -2 * s).line(Y + 20, 'dart', [-6, 6]) },
+  ];
+  const TURRETS = { put: (a, Y, s) => a.one(Y, 'turret', -5 * s).one(Y + 8, 'turret', 4 * s) };
+  const FLAK = { put: (a, Y, s) => a.one(Y, 'flak', 4 * s) };
+  const TANKS = { put: (a, Y, s) => a.stream(Y, 'tank', -4 * s, 3, 4) };
+  const SAM = { put: (a, Y, s) => a.one(Y, 'sam', 3 * s) };
+  const LASERTANK = { from: 2, put: (a, Y, s) => a.one(Y, 'lasertank', -4 * s) };
+  const LASERTANKS = { from: 4, put: (a, Y, s) => a.one(Y, 'lasertank', -5 * s).one(Y + 6, 'lasertank', 5 * s) };
+  const FLAKCANNON = { from: 2, put: (a, Y, s) => a.one(Y, 'flakcannon', -3 * s) };
+  const BATTERY = { from: 4, put: (a, Y, s) => a.one(Y, 'flakcannon', 0).one(Y + 6, 'sam', 6 * s) };
+
+  // What belongs to each theme. `most` is how built up its land gets.
+  const THEMES = {
+    canyon: { most: 1, air: [], ground: [
+      { put: (a, Y, s) => a.one(Y, 'depot', -6 * s).one(Y + 6, 'turret', 3 * s) },
+      { put: (a, Y, s) => a.one(Y, 'depot', 5 * s).one(Y + 12, 'depot', -5 * s) },
+      TURRETS, FLAK, TANKS, SAM, LASERTANK] },
+    floes: { most: 0.95, air: [
+      { len: 20, put: (a, Y, s, t) => a.one(Y, 'transport', t ? 0 : 5 * s).line(Y + 8, 'dart', t ? [-3, 3] : [-9, 9]) },
+      { len: 26, where: 'open', from: 3, put: (a, Y, s) => a.one(Y, 'transport', -7 * s).one(Y + 12, 'transport', 7 * s) },
+      ...MINES], ground: [TURRETS, FLAK, TANKS, SAM] },
+    harbor: { most: 0.44, air: MINES, ground: [
+      { put: (a, Y, s) => a.one(Y, 'freighter', -5 * s) },
+      { put: (a, Y, s) => a.one(Y, 'freighter', 4 * s).one(Y + 12, 'submarine', -4 * s) },
+      { from: 2, put: (a, Y) => a.one(Y, 'submarine', -5).one(Y + 6, 'submarine', 5) },
+      { put: (a, Y, s) => a.one(Y, 'turret', 4 * s) }, SAM] },
+    jungle: { most: 1, air: MINES, ground: [
+      { put: (a, Y, s) => a.one(Y, 'relay', 5 * s).one(Y + 10, 'turret', -4 * s) },
+      { from: 2, put: (a, Y, s) => a.one(Y, 'relay', -4 * s).one(Y + 10, 'lasertank', 4 * s) },
+      FLAK, TANKS, SAM, LASERTANK, LASERTANKS] },
+    clouds: { most: 0.48, air: [
+      { len: 14, put: (a, Y, s, t) => a.line(Y, 'raider', t ? [-3, 3] : [-6, 0, 6]) },
+      { len: 14, put: (a, Y, s) => a.one(Y, 'raider', 4 * s).one(Y + 6, 'raider', -4 * s) },
+      { len: 16, put: (a, Y, s, t) => a.one(Y, 'balloon', t ? 0 : 3 * s, { chain: 2, span: t ? 5 : 6 }) },
+      { len: 18, where: 'open', from: 2, put: (a, Y, s) => a.one(Y, 'balloon', -4 * s, { chain: 3, span: 5 }) },
+      { len: 20, where: 'open', from: 5, put: (a, Y) => a.one(Y, 'balloon', 0, { chain: 4, span: 5 }) }], ground: [] },
+    city: { most: 1, air: MINES, ground: [
+      { put: (a, Y, s) => a.one(Y, 'searchlight', 5 * s) },
+      { from: 2, put: (a, Y, s) => a.one(Y, 'searchlight', -4 * s).one(Y + 10, 'flakcannon', 4 * s) },
+      TURRETS, TANKS, SAM, LASERTANK, FLAKCANNON, BATTERY] },
+    fortress: { most: 1, air: MINES, ground: [
+      { put: (a, Y, s) => a.one(Y, 'generator', -5 * s).one(Y + 10, 'turret', 5 * s) },
+      { put: (a, Y, s) => a.one(Y, 'generator', 6 * s).one(Y + 14, 'generator', -6 * s) },
+      TURRETS, TANKS, SAM, LASERTANKS, FLAKCANNON, BATTERY] },
+  };
+  const GIFTS = ['power', 'repair', 'shield', 'drones', 'bomb'];
+  const CITADEL_FROM = 5; // it is a long fight, so not too soon
+
+  const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], score: 0, bosses: 0, kills: 0, distance: 0, prize: false });
+
+  // Bosses were made for planes at different points in the game. This brings their health
+  // most of the way to what suits sector n, but leaves the big ones bigger.
+  function heft(type, n) {
+    const info = Z.ENEMIES[type], total = info.hp + (info.guns ? 4 * Z.ENEMIES[info.guns].hp : 0);
+    return (6000 * (1 + 0.25 * (n - 1)) / total) ** 0.7;
+  }
+
+  // The next sector of a run. Themes don't come back until three others have been.
+  function sector(run) {
+    const n = run.sector;
+    let count = 0;
+    const roll = () => Z.hash(run.seed, n, ++count), between = (a, b) => a + roll() * (b - a), pick = list => list[Math.floor(roll() * list.length)];
+    const zone = pick(Z.LEVELS.filter(l => !run.past.slice(-3).includes(l.theme) && (n >= CITADEL_FROM || l.boss !== 'citadel')));
+    run.past.push(zone.theme);
+    const theme = THEMES[zone.theme], length = 560 + Math.floor(between(0, 80));
+
+    // Stretches of open ground, broken ground and gorge, never two gorges running.
+    const land = [[0, 0.05]], gorges = [];
+    let Y = Math.floor(between(50, 90)), last = 1;
+    while (Y < length - 110) {
+      const kind = last === 2 ? Math.floor(between(0, 2)) : last === 0 ? 1 + Math.floor(between(0, 2)) : pick([0, 2, 2]);
+      const long = Math.min(between(95, 150), length - 60 - Y), dense = theme.most * [between(0.1, 0.3), between(0.45, 0.62), between(0.92, 1)][kind];
+      land.push([Y + 25, dense], [Y + long, dense]);
+      if (kind === 2) gorges.push([Y - 5, Y + long + 25]);
+      Y += long;
+      last = kind;
+    }
+    land.push([length - 25, 0]);
+    const tight = at => gorges.some(([from, to]) => at > from && at < to);
+
+    const a = script(), side = () => roll() < 0.5 ? -1 : 1;
+    let previous = null;
+    const suits = (f, t, at) => n >= (f.from || 1) && (!f.where || !t) && at + (f.len || 0) < length - 5; // all of it has to arrive before the boss
+    const choose = (list, t, at) => {
+      const fits = list.filter(f => suits(f, t, at));
+      const fresh = fits.filter(f => f !== previous);
+      return previous = pick(fresh.length ? fresh : fits);
+    };
+    // The air and the ground each keep their own time. Gaps close up as sectors go by.
+    let gifts = Math.floor(between(0, GIFTS.length)), leaders = 0;
+    for (let at = 25, k = 1; at < length - 30; k++) {
+      const t = tight(at) || tight(at + 20), leader = k % 3 === 0;
+      const local = theme.air.filter(f => suits(f, t, at));
+      const f = choose(leader ? LEADERS : local.length && roll() < 0.4 ? local : AIR, t, at);
+      f.put(a, Math.round(at), side(), t, leader && ++leaders % 4 ? { gift: GIFTS[gifts++ % GIFTS.length] } : {});
+      at += f.len + Math.max(3, between(10, 15) - n);
+    }
+    if (theme.ground.length) for (let at = 45; at < length - 35;) {
+      choose(theme.ground, tight(at), at).put(a, Math.round(at), side());
+      at += Math.max(18, between(30, 40) - n * 1.5);
+    }
+
+    return {
+      name: `Sector ${n}`, place: zone.name, theme: zone.theme, palette: zone.palette, boss: zone.boss, heft: heft(zone.boss, n),
+      tier: 0.5 + 0.35 * (n - 1), seed: Math.floor(between(1, 5000)), scroll: Math.min(10.5, 9 + 0.15 * (n - 1)), length, land, script: a.list,
+    };
+  }
+
+  const open = () => Z.LEVELS.every((_, i) => Z.save.data.earned[i + 'clear']);
+  const km = distance => Math.round(distance / 40);
+
+  return { begin, sector, open, km };
+})();
