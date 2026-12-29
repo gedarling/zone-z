@@ -136,6 +136,9 @@ Z.ENEMIES = {
   // A flying wing that launches fighters from two bays.
   albatross: { hp: 9200, r: 2, value: 3400, boss: 'Albatross', circles: [[0, 1.7, 1.6], [0, -0.7, 1.6], [-2.8, 0.5, 1.6], [2.8, 0.5, 1.6], [-5.4, -0.8, 1.5], [5.4, -0.8, 1.5], [-7.9, -2.2, 1.2], [7.9, -2.2, 1.2]] },
   blackout: { hp: 8800, r: 2, value: 3600, boss: 'Blackout', circles: [[-3.2, 2.8, 1.5], [3.2, 2.8, 1.5], [-3.2, 0, 1.7], [3.2, 0, 1.7], [-3.2, -3, 1.4], [3.2, -3, 1.4], [0, 0, 1.7]] },
+  // Endless mode's made-up bosses, and the pods they carry. Z.forge fills in the rest.
+  forged: { hp: 2000, r: 2, value: 2000, boss: 'Unknown' },
+  pod: { hp: 300, r: 1.45, value: 200, drop: 0.35, part: true },
   // A flying fortress in four sections, one for each phase. `floors` is how much health is
   // left when the hangar and then the furnace are finished. Its guns have health of their own.
   citadel: { hp: 12000, r: 2, value: 5000, boss: 'Citadel', guns: 'citadelGun', floors: [1, 0.72, 0.38, 0] },

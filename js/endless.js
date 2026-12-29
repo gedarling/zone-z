@@ -78,8 +78,9 @@ Z.endless = (() => {
   };
   const GIFTS = ['power', 'repair', 'shield', 'drones', 'bomb'];
   const CITADEL_FROM = 5; // it is a long fight, so not too soon
+  const handMade = n => n % 3 === 0; // the other bosses are made up by Z.forge
 
-  const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], up: {}, score: 0, bosses: 0, kills: 0, distance: 0, prize: false });
+  const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], hull: '', up: {}, score: 0, bosses: 0, kills: 0, distance: 0, prize: false });
 
   // Bosses were made for planes at different points in the game. This brings their health
   // most of the way to what suits sector n, but leaves the big ones bigger.
@@ -95,7 +96,7 @@ Z.endless = (() => {
     const n = run.sector;
     let count = 0;
     const roll = () => Z.hash(run.seed, n, ++count), between = (a, b) => a + roll() * (b - a), pick = list => list[Math.floor(roll() * list.length)];
-    const zone = pick(Z.LEVELS.filter(l => !run.past.slice(-3).includes(l.theme) && (n >= CITADEL_FROM || l.boss !== 'citadel')));
+    const zone = pick(Z.LEVELS.filter(l => !run.past.slice(-3).includes(l.theme) && (!handMade(n) || n >= CITADEL_FROM || l.boss !== 'citadel')));
     run.past.push(zone.theme);
     const theme = THEMES[zone.theme], length = 560 + Math.floor(between(0, 80));
 
@@ -135,8 +136,11 @@ Z.endless = (() => {
       at += Math.max(17, between(38, 48) - n * 2.5);
     }
 
+    // Made-up bosses are a little quicker to beat than hand-made ones, which are the big events.
+    const plan = handMade(n) ? null : Z.forge.design(n, zone.theme, 3000 * (1 + 0.4 * (n - 1)) ** 0.7, roll, run.hull);
+    if (plan) run.hull = plan.hull;
     return {
-      name: `Sector ${n}`, place: zone.name, theme: zone.theme, palette: zone.palette, boss: zone.boss, heft: heft(zone.boss, n),
+      name: `Sector ${n}`, place: zone.name, theme: zone.theme, palette: zone.palette, boss: plan ? 'forged' : zone.boss, plan, heft: plan ? 1 : heft(zone.boss, n),
       tier: 0.45 * (n - 1) + 0.06 * (n - 1) ** 2, seed: Math.floor(between(1, 5000)), scroll: Math.min(10.5, 9 + 0.15 * (n - 1)), length, land, script: a.list,
     };
   }

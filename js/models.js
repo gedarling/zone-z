@@ -338,5 +338,5 @@ Z.models = (() => {
     return m;
   }
 
-  return { build, list: null };
+  return { build, builder, list: null };
 })();

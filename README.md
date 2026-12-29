@@ -28,7 +28,7 @@ Only the light gray blocks with a bright rim are solid. Terraces, ramps, water a
 
 ## Endless mode
 
-Clear every zone to open **Endless** in the mission list. It strings together sectors made up as you go, each with the look, music and boss of one of the zones, until you are shot down. You start with a basic plane instead of your own, and take one of three upgrade cards before launch and after each boss. Every third boss offers bigger ones. Between sectors you also get some armor back and one bomb. Points are multiplied by the sector you are in, and a sector flown without touching rock pays a bonus. The title screen shows your best score and longest run.
+Clear every zone to open **Endless** in the mission list. It strings together sectors made up as you go, each with the look and music of one of the zones, until you are shot down. You start with a basic plane instead of your own, and take one of three upgrade cards before launch and after each boss. Every third boss offers bigger ones. Every third sector ends with the zone's own boss. The others end with a made-up one: a hull with a random set of weapon pods. Shoot off a pod and that attack stops. Shoot off half and the core opens. Between sectors you also get some armor back and one bomb. Points are multiplied by the sector you are in, and a sector flown without touching rock pays a bonus. The title screen shows your best score and longest run.
 
 ## GitHub Pages
 
@@ -40,6 +40,7 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 |---|---|
 | `js/data.js` | Upgrade trees, weapons, enemy stats and the zones |
 | `js/endless.js` | Endless mode: builds each sector from formations, and deals the upgrade cards |
+| `js/forge.js` | The made-up bosses: hulls, weapon pods, and how they are put together |
 | `js/game.js` | The flight: player, enemy behavior, bosses, bullets, pickups, drawing |
 | `js/terrain.js` | The tiled ground, the solid blocks on it, and collision with them |
 | `js/models.js` | Aircraft and buildings, built from facets in code |

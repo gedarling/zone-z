@@ -44,6 +44,7 @@ Z.game = (() => {
   // Put the plane at the start of a level, with nothing left over from the last one.
   function enter(level) {
     S.terrain?.dispose();
+    if (level.plan) Z.forge.fit(level.plan);
     Object.assign(S, {
       level, tier: level.tier, fierce: Math.min(level.tier, 3), terrain: Z.makeTerrain(level), queue: populate(level),
       dist: 0, phase: 'fly', phaseTime: 0, done: false, boss: null, bossHp: 0, wreck: null,
@@ -754,6 +755,12 @@ Z.game = (() => {
       } else if (every(e, 'aimed', 1.1, dt, 1.4)) fan(e.x, e.y - 2, aim(e), 3, 0.24, 9);
       if (e.hp < e.maxHp * 0.4 && every(e, 'mine', 3.2, dt, 0.5)) spawn('mine', rand(-9, 9) * WIDE, e.y + 3);
     },
+    forged(e, dt) { command(e, dt); },
+    pod(e, dt) {
+      if (e.on === null) return;
+      e.on += dt;
+      ATTACKS[e.kind](e, dt);
+    },
     arm(e, dt) {
       const a = e.parent.yaw + e.slot / 4 * TAU;
       e.x = e.parent.x + Math.cos(a) * 5.6;
@@ -1014,6 +1021,133 @@ Z.game = (() => {
     },
   };
 
+  // ---- Made-up bosses ------------------------------------------------------
+  // Put together a boss from its plan. The pods go first in the list, so that shots
+  // find them before the hull underneath.
+  function assemble(plan) {
+    const hull = Z.forge.HULLS[plan.hull], others = S.enemies;
+    S.enemies = [];
+    const boss = spawn('forged', 0, view.top + 10, {
+      plan, hull, circles: hull.circles, hp: plan.hp, info: { ...Z.ENEMIES.forged, boss: plan.name },
+      locked: true, open: false, smoke: [], turn: -1, wait: 1, lunge: null, goal: 0,
+    });
+    S.enemies = [];
+    for (const p of plan.pods) spawn('pod', 0, 40, { ...p, parent: boss, locked: true, on: null, yaw: 0, yaw2: Math.PI });
+    seat(boss);
+    S.enemies.push(boss, ...others);
+    return boss;
+  }
+  const podsOf = boss => S.enemies.filter(e => e.type === 'pod' && e.parent === boss && !e.gone);
+  // Keep the pods on their mounts, and those that turn pointing at you.
+  function seat(boss) {
+    for (const p of podsOf(boss)) {
+      p.x = boss.x - p.at[0];
+      p.y = boss.y - p.at[1];
+      if (!Z.forge.PODS[p.kind].still && !S.beams.some(b => b.e === p)) p.yaw2 = aim(p) - Math.PI / 2;
+    }
+  }
+  const glide = (e, x, y, dt, top) => {
+    e.x += clamp((x - e.x) * Math.min(1, dt * 2.5), -top * dt, top * dt);
+    e.y += clamp((y - e.y) * Math.min(1, dt * 2.5), -top * dt, top * dt);
+  };
+  // How each hull gets about. `room` is how far it can go to either side.
+  const LUNGE = { warn: 1, down: 0.65, back: 2.2, reach: 12.5 };
+  const STEER = {
+    drift(e, dt, room) { glide(e, Math.sin(e.fight * 0.5) * room, e.hull.y + Math.sin(e.fight * 0.9) * 0.6, dt, 8); },
+    circle(e, dt, room) { glide(e, Math.sin(e.fight * 0.6) * room, e.hull.y + Math.cos(e.fight * 0.6) * 1.6, dt, 8); },
+    strafe(e, dt, room) {
+      if (every(e, 'shift', 3, dt, 1.5)) e.goal = e.goal ? 0 : S.player.x < e.x ? -room : room;
+      glide(e, e.goal, e.hull.y, dt, 12);
+    },
+    // Follows you about, then marks a lane and charges down it.
+    charge(e, dt, room) {
+      if (e.lunge === null) {
+        glide(e, clamp(S.player.x, -room, room), e.hull.y, dt, 4.5);
+        if (every(e, 'lunge', 9, dt, 6)) { e.lunge = 0; sfx('charge'); }
+        return;
+      }
+      const t = (e.lunge += dt) - LUNGE.warn, k = t < LUNGE.down ? t / LUNGE.down : 1 - (t - LUNGE.down) / LUNGE.back;
+      if (t < 0) return;
+      e.y = e.hull.y - LUNGE.reach * k * k * (3 - 2 * k);
+      if (t >= LUNGE.down + LUNGE.back) e.lunge = null;
+    },
+  };
+  // Pods fire in turns, a group at a time, so more of them means more variety and not
+  // just more bullets. The core opens when half are gone, and fights on beside the rest.
+  const TURN = 2.7;
+  function command(e, dt) {
+    if (!bossEntry(e, dt, e.hull.y)) { seat(e); return; }
+    STEER[e.hull.move](e, dt, Math.max(1.5, Math.min(FW - e.hull.half + 0.5, 5 * WIDE)));
+    seat(e);
+    const pods = podsOf(e), groups = [...new Set(pods.map(p => p.group))];
+    for (const p of pods) p.locked = false;
+    for (const [mx, my] of e.smoke) if (Math.random() < dt * 12) spark(e.x - mx, e.y - my, 1, Math.random() < 0.6 ? INK : FIRE, 3, 0.45, 0.8);
+    e.locked = !e.open;
+    if (!e.open && pods.length <= e.plan.opens) {
+      e.open = true;
+      e.locked = false;
+      S.hooks.banner('Core exposed', 'Hit it now');
+      explode(e.x - e.hull.core[0], e.y - e.hull.core[1], 3);
+      e.clock.last = 1.5;
+    }
+    if (e.lunge !== null) { for (const p of pods) p.on = null; e.wait = 0.4; return; } // holds fire while it charges
+    if ((e.wait -= dt) <= 0) {
+      e.wait = TURN;
+      e.turn++;
+      const n = groups.length, now = [groups[e.turn % n]];
+      if (e.plan.pairUp && n > 2 && !e.open) now.push(groups[(e.turn + (n >> 1)) % n]);
+      for (const p of pods) { p.on = now.includes(p.group) ? 0 : null; p.clock = {}; }
+    }
+    if (e.open) FINALE[e.plan.last](e, dt, e.x - e.hull.core[0], e.y - e.hull.core[1]);
+  }
+  // What a pod does on its turn. e.on is how long the turn has lasted.
+  const ATTACKS = {
+    fan(e, dt) { if (every(e, 'fan', 1.05, dt, 0.3)) fan(e.x, e.y - 0.8, aim(e), 5, 0.2, 8.8); },
+    cannon(e, dt) { if (e.on % 0.9 < 0.42 && every(e, 'gun', 0.13, dt, 0.05)) shoot(e.x, e.y - 0.8, aim(e), 10.5); },
+    rack(e, dt) {
+      if (!every(e, 'missile', 1.6, dt, 0.35)) return;
+      spawn('missile', e.x, e.y - 0.6, { a: aim(e) + (e.at[0] ? Math.sign(e.at[0]) * -0.5 : 0) });
+      e.flash = 0.6;
+      sfx('missile');
+    },
+    mortar(e, dt) { if (every(e, 'salvo', 9, dt, 0.4)) { salvo(e.x, e.y, e.at[0] ? 2 : 3); e.flash = 0.6; } },
+    bay(e, dt) {
+      if (e.on < 0.8) { e.lit = e.on / 0.8; return; }
+      e.lit = 0;
+      if (!every(e, 'launch', 9, dt, 0) || S.enemies.filter(o => o.launched && !o.gone).length > 5) return;
+      const wasp = e.parent.turn % 2 === 0;
+      spawn(wasp ? 'wasp' : 'dart', e.x, e.y - 0.5, { launched: true, turn: wasp ? 0 : Math.sign(e.at[0]) });
+      if (!wasp) spawn('dart', e.x, e.y + 1.4, { launched: true, turn: Math.sign(e.at[0]) });
+      pulse(e.x, e.y, 2, WHITE);
+      sfx('missile');
+    },
+    // A beam that starts to one side of you and sweeps across.
+    lance(e, dt) {
+      if (!every(e, 'beam', 9, dt, 0.1)) return;
+      const s = Math.random() < 0.5 ? -1 : 1, a = aim(e) - s * 0.42;
+      e.yaw2 = a - Math.PI / 2;
+      beam(e, Math.cos(a) * 1.6, Math.sin(a) * 1.6, a, { warn: 1.1, life: 1.1, width: 1, spin: s * 0.55 });
+    },
+  };
+  // What the core does once it is open.
+  const FINALE = {
+    spiral(e, dt, x, y) {
+      if (!every(e, 'last', 0.16, dt)) return;
+      e.twist = (e.twist || 0) + 0.31;
+      for (const s of [0, Math.PI]) shoot(x, y, e.twist + s, 6.6);
+    },
+    rings(e, dt, x, y) { if (every(e, 'last', 1.6, dt)) { e.twist = (e.twist || 0) + Math.PI / 14; burst(x, y, 14, 6.4, e.twist); } },
+    cross(e, dt, x, y) {
+      if (every(e, 'last', 0.3, dt)) for (const s of [-1, 1]) shoot(x + s * 1.2, y, DOWN + s * (0.15 + 0.55 * Math.abs(Math.sin(e.fight * 1.3))), 9);
+      if (every(e, 'aimed', 1.9, dt, 2)) fan(x, y, Math.atan2(S.player.y - y, S.player.x - x), 3, 0.16, 9);
+    },
+    star(e, dt, x, y) {
+      if (!every(e, 'last', 3.2, dt)) return;
+      const a = Math.atan2(S.player.y - y, S.player.x - x);
+      for (const off of [-0.55, 0, 0.55]) beam(e, x - e.x, y - e.y, a + off, { warn: 1.1, life: 0.6, width: 0.9 });
+    },
+  };
+
   // Flak shells: the first is aimed where you are heading, the rest around it.
   function salvo(x0, y0, n) {
     const p = S.player, turn = Math.random() * TAU;
@@ -1072,6 +1206,11 @@ Z.game = (() => {
   function bodies(e) {
     if (e.type === 'hydra') return HYDRA.map(([mesh, dx, dy]) => ({ mesh, x: e.x + dx, y: e.y + dy, z: 0 }));
     if (e.type === 'citadel') return e.stage === 3 ? [{ mesh: 'citTower', x: e.x, y: e.y, z: 0 }] : []; // drawCitadel does the rest
+    if (e.type === 'forged') {
+      const [cx, cy] = e.hull.core;
+      return [{ mesh: 'forged', x: e.x, y: e.y, z: 0 }, { mesh: e.open ? 'coreOpen' : 'coreShut', x: e.x - cx, y: e.y - cy, z: 1.1 }];
+    }
+    if (e.type === 'pod') return [{ mesh: 'podBase', x: e.x, y: e.y, z: 0.9, yaw: 0 }, { mesh: Z.forge.PODS[e.kind].top, x: e.x, y: e.y, z: 0.95, yaw: e.yaw2 }];
     return [{ mesh: e.type, x: e.x, y: e.y, z: 0 }];
   }
 
@@ -1226,6 +1365,7 @@ Z.game = (() => {
       S.shake = 1.2;
       for (const other of S.enemies) if (!other.gone) { other.gone = true; explode(other.x, other.y, 1); }
       S.wreck = { x: e.x, y: e.y, t: 0 };
+      if (e.type === 'forged') wreckage('forged', e.x, e.y, e.yaw, Math.random() < 0.5 ? -1 : 1, 1.5);
       S.player.vy = 0;
       Z.sound.music();
       sfx('win');
@@ -1245,6 +1385,7 @@ Z.game = (() => {
       if (S.targets === S.level.target.need) S.hooks.banner('Objective complete', S.level.target.label);
     }
     if (e.type === 'citadelGun') { e.parent.smoke.push([GUN_X[e.slot], -CITADEL.R]); S.shake = Math.max(S.shake, 0.8); }
+    if (e.type === 'pod') { e.parent.smoke.push(e.at); S.shake = Math.max(S.shake, 0.7); }
     if (e.type === 'gunmount') { e.parent.smoke.push(MOUNTS[e.slot]); S.shake = Math.max(S.shake, 0.8); }
     explode(e.x, e.y, clamp(info.r * 1.1, 0.7, 3));
     for (let i = 0; i < (e.launched ? 0 : info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
@@ -1313,6 +1454,12 @@ Z.game = (() => {
     return Math.hypot(e.x - x, e.y - y) < e.r + r;
   }
 
+  // Your shots pass over the hull of a made-up boss to reach its pods, until the core opens.
+  function struck(e, x, y, r) {
+    if (e.type === 'forged' && !e.open) return Math.hypot(e.x - e.hull.core[0] - x, e.y - e.hull.core[1] - y) < 1.5 + r;
+    return touches(e, x, y, r);
+  }
+
   function step(dt, input) {
     S.time += dt;
     S.phaseTime += dt;
@@ -1342,7 +1489,7 @@ Z.game = (() => {
       }
       if (S.dist >= S.level.length && !S.enemies.some(e => !e.info.ground && e.type !== 'mine')) {
         S.phase = 'boss';
-        S.boss = spawn(S.level.boss, 0, view.top + 8);
+        S.boss = S.level.plan ? assemble(S.level.plan) : spawn(S.level.boss, 0, view.top + 8);
         if (S.boss.info.guns) for (let i = 0; i < 4; i++) spawn(S.boss.info.guns, 0, 40, { parent: S.boss, slot: i });
         S.bossHp = S.enemies.reduce((sum, e) => sum + (e.info.boss || e.info.part ? e.maxHp : 0), 0);
         S.hooks.banner('Warning', S.boss.info.boss + ' approaching');
@@ -1374,7 +1521,7 @@ Z.game = (() => {
       if (b.y > view.top + 0.5 || Math.abs(b.x) > edge) { b.gone = true; continue; }
       if (S.terrain.hit(b.x, b.y + S.dist)) { b.gone = true; spark(b.x, b.y, 2, Z.rgb(S.level.palette.rim), 5, 0.18, 0.25); continue; }
       for (const e of S.enemies) {
-        if (e.gone || (e.type !== 'missile' && !sameLevel(e, b.low)) || !touches(e, b.x, b.y, 0.25) || b.struck?.includes(e)) continue;
+        if (e.gone || (e.type !== 'missile' && !sameLevel(e, b.low)) || !struck(e, b.x, b.y, 0.25) || b.struck?.includes(e)) continue;
         if (b.pierce && !e.info.boss && !e.locked) { b.pierce--; (b.struck ||= []).push(e); } else b.gone = true;
         spark(b.x, b.y, e.locked || e.shut ? 1 : 2, e.locked || e.shut ? WHITE : CYAN, 6, 0.2, 0.2);
         damage(e, b.dmg);
@@ -1582,7 +1729,7 @@ Z.game = (() => {
 
     const alive = S.phase !== 'dead';
     // Shadows and ground targets share depth with the terrain, so walls hide them.
-    for (const e of S.enemies) if (!down(e)) for (const b of bodies(e)) shadow(M[b.mesh], b.x, b.y, e.yaw, e.roll, e.scale);
+    for (const e of S.enemies) if (!down(e) && e.type !== 'pod') for (const b of bodies(e)) shadow(M[b.mesh], b.x, b.y, e.yaw, e.roll, e.scale);
     for (const e of S.enemies) if (e.type === 'citadel') for (const b of citadelParts(e)) shadow(M[b.mesh], b.x, b.y, b.yaw, 0, 1, 0.4 + 0.6 * e.lift);
     for (const e of S.enemies) if (e.info.low) shadow(M[e.type], e.x, e.y, e.yaw, e.roll, 0.85, 0.35);
     for (const d of S.debris) shadow(M[d.mesh], ...seen(d), d.yaw, d.roll, 1, Math.max(0, 1 + d.z / 10));
@@ -1615,7 +1762,7 @@ Z.game = (() => {
     Z.gl.overhead(eyeX, eyeY);
     for (const d of S.debris) solid(M[d.mesh], d.x, d.y, d.z, d.yaw, d.roll, 1, 0, d.pitch);
     for (const e of S.enemies) {
-      if (!down(e)) for (const b of bodies(e)) solid(M[b.mesh], b.x, b.y, b.z, e.yaw, e.roll, e.scale, e.flash);
+      if (!down(e)) for (const b of bodies(e)) solid(M[b.mesh], b.x, b.y, b.z, b.yaw ?? e.yaw, e.roll, e.scale, e.flash);
     }
     const blink = p.safe > 0 && S.time > 1.5 && S.phase !== 'won' && Math.sin(S.time * 40) > 0.2;
     if (alive) {
@@ -1668,6 +1815,20 @@ Z.game = (() => {
           const [x, y] = at[i], [u, v] = at[i + 1];
           bar(layer, (x + u) / 2, (y + v) / 2, Math.hypot(u - x, v - y) + 0.08, w, Math.atan2(v - y, u - x), c, k);
         }
+      }
+    }
+    // Made-up bosses: bays light up before a launch, a shut core has a barrier, and a
+    // charge marks its lane first.
+    for (const e of S.enemies) {
+      if (e.type === 'pod' && e.lit > 0) ngon(GLOW, e.x, e.y, 1 + e.lit * 0.7, 6, 0, AMBER, 0.3 + 0.6 * e.lit);
+      if (e.type !== 'forged') continue;
+      const [cx, cy] = e.hull.core;
+      if (!e.open) ring(NORMAL, e.x - cx, e.y - cy, 1.85, 2.05, 8, -t, WHITE, 0.55 + 0.25 * Math.sin(t * 5));
+      else ngon(GLOW, e.x - cx, e.y - cy, 2 + 0.3 * Math.sin(t * 9), 10, t, HOT, 0.4);
+      if (e.lunge !== null && e.lunge < LUNGE.warn) {
+        const k = 0.35 + 0.3 * Math.sin(t * 22), from = e.y - 7, len = from - view.bottom;
+        for (const s of [-1, 1]) bar(NORMAL, e.x + s * 4.4, from - len / 2, len, 0.16, Math.PI / 2, HOT, 0.5 + k * 0.5);
+        for (let y = from - 1; y > view.bottom; y -= 3.2) for (const s of [-1, 1]) bar(NORMAL, e.x + s * 0.9, y, 2.4, 0.4, Math.PI / 2 - s * 0.85, HOT, k);
       }
     }
     // Albatross's bays light up before a launch.
