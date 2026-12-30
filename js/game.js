@@ -1553,7 +1553,7 @@ Z.game = (() => {
 
     // Enemy bullets
     // Wide fields hold more enemies, so each hit there costs a little less.
-    const pain = R.bulletDamage(S.tier, WIDE);
+    const pain = R.bulletDamage(S.level, WIDE);
     for (const b of S.shots) {
       b.t += dt;
       b.x += b.vx * dt;

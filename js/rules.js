@@ -38,9 +38,17 @@ Z.rules = {
   },
 
   // ---- Enemies ---------------------------------------------------------------
-  // Endless sets `heft` and `tough` for its sectors. Zones go by their tier.
+  // Endless sets `heft`, `tough` and `sting` for its sectors. Zones go by their tier.
   health: (info, level) => info.hp * (info.boss || info.part ? level.heft || 1 : level.tough || 1 + 0.5 * level.tier),
-  bulletDamage: (tier, wide) => 12 * (1 + 0.2 * Math.min(tier, 10)) / (0.7 + 0.3 * wide),
+  bulletDamage: (level, wide) => 12 * (1 + 0.2 * Math.min(level.tier, 10)) * (level.sting || 1) / (0.7 + 0.3 * wide),
+
+  // How strong endless is at sector n. Enemy health has to stay in step with what the cards
+  // and boosts add. They add up faster from about sector 13, and run out around sector 29.
+  // From there on enemies get ahead, so that every run ends.
+  tough: n => 1 + 0.28 * (n - 1) + 0.03 * Math.max(0, n - 13) ** 2, // everything but bosses
+  // The health of a whole made-up boss. The zones' own are brought most of the way to it.
+  bossHealth: n => 3000 * (1 + 0.4 * (n - 1)) ** 0.7 * Z.rules.tough(n) / (1 + 0.28 * (n - 1)),
+  sting: n => 1 + 0.03 * Math.max(0, n - 11), // bullet damage, once the tier no longer adds to it
 
   // How likely each power-up is to be the next one, given the plane `p`.
   odds: (p, room) => ({

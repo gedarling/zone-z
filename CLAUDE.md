@@ -22,7 +22,7 @@ A browser shooter in plain HTML, CSS and JavaScript with WebGL. `README.md` cove
 - **High and low flight:** flying low is for hitting ground targets, not for dodging. Enemy bullets hit at both heights.
 - **Fair attacks:** beams, flak and charges show a warning first, and always leave a way out.
 - **Losing:** being shot down sends you to the hangar with your credits.
-- **Endless mode:** hangar purchases don't count, only the cards picked during the run. Every third sector has the zone's own boss, and the rest have made-up ones. Enemy health (`tough` in `js/endless.js`) has to stay in step with what the cards and cannon boosts add. `tests\page.ps1 endless part=power` shows both by sector. How long a run should last is still being worked out, so ask rather than assume a target.
+- **Endless mode:** hangar purchases don't count, only the cards picked during the run. Every third sector has the zone's own boss, and the rest have made-up ones. Enemy health (`tough` in `js/rules.js`) has to stay in step with what the cards and cannon boosts add, until the cards run out around sector 29. The unit tests check this. How long a run should last is still being worked out, so ask rather than assume a target.
 
 ## Things that are easy to break
 

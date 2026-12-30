@@ -43,8 +43,10 @@
   same('enemy health in the zones', [0, 1, 2].map(tier => R.health(hornet, { tier })), [75, 112.5, 150]);
   same('bosses and their parts go by heft', [R.health(anvil, { tier: 2 }), R.health(anvil, { tier: 2, heft: 1.5, tough: 9 }), R.health(pod, { tier: 2, heft: 2, tough: 9 })], [2700, 4050, 600]);
   same('and everything else in endless by tough', R.health(hornet, { tier: 9, heft: 3, tough: 2 }), 150);
-  same('bullet damage rises with the tier, up to a point', [0, 1, 10, 30].map(tier => round(R.bulletDamage(tier, 1))), [12, 14.4, 36, 36]);
-  ok('and is lower on a wide field, where more are fired', R.bulletDamage(1, 2) < R.bulletDamage(1, 1));
+  same('bullet damage rises with the tier, up to a point', [0, 1, 10, 30].map(tier => round(R.bulletDamage({ tier }, 1))), [12, 14.4, 36, 36]);
+  ok('and is lower on a wide field, where more are fired', R.bulletDamage({ tier: 1 }, 2) < R.bulletDamage({ tier: 1 }, 1));
+  { const run = E.begin(3), hits = Array.from({ length: 40 }, (_, i) => R.bulletDamage(E.sector(Object.assign(run, { sector: i + 1 })), 1)); ok('in endless bullets hurt more every sector', hits.every((h, i) => !i || h > hits[i - 1])); same('but not by much more late on', [11, 21, 31].map(n => round(hits[n - 1], 10)), [36, 46.8, 57.6]); }
+  same('and enemy health up to sector 13 is as it was tuned', [1, 5, 9, 13].map(n => round(R.tough(n))), [1, 2.12, 3.24, 4.36]);
   { const p = { power: 0, armor: 100, maxArmor: 100, bombs: 2, drones: 0 }, odds = more => R.odds({ ...p, ...more }, 6);
     ok('no repairs at full armor, and most when badly hurt', odds().repair === 0 && odds({ armor: 90 }).repair > 0 && odds({ armor: 40 }).repair > odds({ armor: 90 }).repair);
     ok('no cannon boosts at +3', odds({ power: 2 }).power > 0 && odds({ power: 3 }).power === 0);
@@ -82,7 +84,7 @@
         if (/undefined/.test(d.name)) bad.push('name'); if (d.pods.length < 2 || d.pods.length > 6) bad.push(`${d.pods.length} pods`); if (d.groups < 2) bad.push('one kind of pod');
         for (const p of d.pods) { const P = F.PODS[p.kind]; if (n < (P.from || 1)) bad.push(`early ${p.kind}`); if (P.lone && p.at[0]) bad.push(`${p.kind} off the middle`); if (p.at[0] && !d.pods.some(q => q.kind === p.kind && q.at[0] === -p.at[0] && q.at[1] === p.at[1])) bad.push(`lopsided ${d.hull}`); if (apart(p.at, H.core) < 2.6) bad.push(`pod on the core of ${d.hull}`); }
         if (spots.some((a, i) => spots.some((b, j) => i < j && apart(a, b) < 2.6))) bad.push(`pods touch on ${d.hull}`);
-        if (Math.abs((d.hp + d.pods.reduce((a, p) => a + p.hp, 0)) / (3000 * (1 + 0.4 * (n - 1)) ** 0.7) - 1) > 1e-6) bad.push('health');
+        if (Math.abs((d.hp + d.pods.reduce((a, p) => a + p.hp, 0)) / (R.bossHealth(n)) - 1) > 1e-6) bad.push('health');
         if (d.opens < 1 || d.opens >= d.pods.length) bad.push(`opens at ${d.opens} of ${d.pods.length}`); } }
     none('2,400 made-up bosses keep the rules', bad); ok('every hull, pod and last attack is used', used.hulls.size === Object.keys(F.HULLS).length && used.kinds.size === Object.keys(F.PODS).length && used.last.size === 4 && used.names.size > 150); }
 
@@ -107,10 +109,11 @@
 
   // Cards have to keep up with enemies: how long a hornet lasts against a typical set of them.
   { const dps = (up, boost) => { const u = has(up), m = Z.MISSILE[u('missile')], rate = R.fireRate(u); return R.cannon(u, boost).reduce((s, [, , d]) => s + R.pierced(u, d), 0) * 8 * rate + (u('wing') ? Z.WING[u('wing')].reduce((s, [, d]) => s + 2 * R.pierced(u, d), 0) * 4 * rate : 0) + (m ? m.n * m.dmg / m.every : 0); };
-    const times = Array.from({ length: 13 }, () => []), one = E.begin(1), tough = times.map((_, n) => n && E.sector(Object.assign(one, { sector: n })).tough);
-    for (let r = 0; r < 400; r++) { const run = E.begin(r * 131 + 7); for (let n = 1; n <= 12; n++) { run.bosses = n - 1; const c = E.deal(run).cards; E.take(run, c[Math.floor(Z.hash(r, n, 3) * c.length)]); times[n].push(75 * tough[n] / dps(run.up, n > 1 ? n + 1 : 1)); } }
+    const times = Array.from({ length: 41 }, () => []), one = E.begin(1), tough = times.map((_, n) => n && E.sector(Object.assign(one, { sector: n })).tough);
+    for (let r = 0; r < 400; r++) { const run = E.begin(r * 131 + 7); for (let n = 1; n <= 40; n++) { run.bosses = n - 1; const c = E.deal(run).cards; E.take(run, c[Math.floor(Z.hash(r, n, 3) * c.length)]); times[n].push(75 * tough[n] / dps(run.up, n > 1 ? n + 1 : 1)); } }
     const middle = n => times[n].sort((a, b) => a - b)[200];
-    ok(`a hornet lasts ${middle(5).toFixed(2)} s in sector 5 and ${middle(12).toFixed(2)} s in sector 12`, middle(5) > 0.5 && middle(12) < 1.3); }
+    const about = [5, 8, 12, 16, 20, 24, 28].map(n => middle(n)); ok(`a hornet lasts about a second from sector 5 to 28: ${about.map(t => t.toFixed(2)).join(' ')}`, about.every(t => t > 0.8 && t < 1.25));
+    ok(`and ever longer once the cards run out: ${middle(34).toFixed(2)} ${middle(40).toFixed(2)}`, middle(34) > 1.15 && middle(40) > middle(34) * 1.15); }
 
   // ---- Saves ----
   { const get = new XMLHttpRequest(); get.open('GET', 'js/save.js', false); get.send();

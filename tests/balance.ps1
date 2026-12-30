@@ -1,7 +1,7 @@
 # Flies whole endless runs with a simulated pilot, and sums up how far they get and how long bosses take.
 # Half are on a phone-width field (12) and half on a wide one (22). `any` takes cards at random, `gun` prefers guns.
-param([int]$N = 6, [int]$Max = 1200) # runs of each kind, and when to stop one, in seconds
-$pages = foreach ($w in 12, 22) { foreach ($cards in 'any', 'gun') { foreach ($k in 1..$N) { @{ Suite = 'play'; Query = "endless=1&w=$w&pol=$cards&n=1&max=$Max&k=$k"; Name = "$w $cards $k" } } } }
+param([int]$N = 6, [int]$Max = 1200, [int]$From = 1) # runs of each kind, when to stop one, in seconds, and the sector to start in
+$pages = foreach ($w in 12, 22) { foreach ($cards in 'any', 'gun') { foreach ($k in 1..$N) { @{ Suite = 'play'; Query = "endless=1&w=$w&pol=$cards&n=1&max=$Max&from=$From&k=$k"; Name = "$w $cards $k" } } } }
 $runs = foreach ($r in & "$PSScriptRoot\many.ps1" $pages) {
   $read = $false
   foreach ($line in $r.Text -split "`n") {

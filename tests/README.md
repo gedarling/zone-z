@@ -9,7 +9,7 @@ If Windows refuses to run the scripts, start them with `powershell -ExecutionPol
 | `tests\all.ps1` | Every check. Exits with 1 if any fail. | 35 s |
 | `tests\all.ps1 -Quick` | Only the unit tests: upgrades, weapons, bombs, enemy health, zones, endless sectors, made-up bosses, cards and saves. Run it after every change. | 1 s |
 | `tests\all.ps1 -Only endless` | Only the checks whose name matches. Add `-Full` to see every line. | |
-| `tests\balance.ps1` | Flies 24 endless runs with a simulated pilot, and shows how far they got and how long each boss took. `-N` sets the runs of each kind. | 50 s |
+| `tests\balance.ps1` | Flies 24 endless runs with a simulated pilot, and shows how far they got and how long each boss took. `-N` sets the runs of each kind, and `-From 20` starts them in sector 20 with the cards they would have by then. | 50 s |
 | `tests\compare.ps1 <commit>` | Checks that the regular zones play exactly as they did at that commit. Use it when a change shouldn't affect them. | 15 s |
 | `tests\page.ps1 -Picture ...` | Saves a picture of the game and prints where it is. | 5 s |
 

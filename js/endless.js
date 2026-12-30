@@ -88,7 +88,7 @@ Z.endless = (() => {
   const EVEN = { dreadnought: 0.6, hydra: 0.8, blackout: 0.85, anvil: 1.35 };
   function heft(type, n) {
     const info = Z.ENEMIES[type], total = info.hp + (info.guns ? 4 * Z.ENEMIES[info.guns].hp : 0);
-    return (3500 * (1 + 0.4 * (n - 1)) / total) ** 0.7 * (EVEN[type] || 1);
+    return (3500 * (1 + 0.4 * (n - 1)) / total) ** 0.7 * (EVEN[type] || 1) * Z.rules.tough(n) / (1 + 0.28 * (n - 1));
   }
 
   // The next sector of a run. Themes don't come back until three others have been.
@@ -137,11 +137,11 @@ Z.endless = (() => {
     }
 
     // Made-up bosses are a little quicker to beat than hand-made ones, which are the big events.
-    const plan = handMade(n) ? null : Z.forge.design(n, zone.theme, 3000 * (1 + 0.4 * (n - 1)) ** 0.7, roll, run.hull);
+    const plan = handMade(n) ? null : Z.forge.design(n, zone.theme, Z.rules.bossHealth(n), roll, run.hull);
     if (plan) run.hull = plan.hull;
     return {
       name: `Sector ${n}`, place: zone.name, theme: zone.theme, palette: zone.palette, boss: plan ? 'forged' : zone.boss, plan, heft: plan ? 1 : heft(zone.boss, n),
-      tough: 1 + 0.28 * (n - 1), // health of everything but bosses. Cards can't keep up with much more
+      tough: Z.rules.tough(n), sting: Z.rules.sting(n),
       tier: 0.45 * (n - 1) + 0.06 * (n - 1) ** 2, seed: Math.floor(between(1, 5000)), scroll: Math.min(10.5, 9 + 0.15 * (n - 1)), length, land, script: a.list,
     };
   }
