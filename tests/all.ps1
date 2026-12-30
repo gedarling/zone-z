@@ -4,7 +4,7 @@ $list = @(
   'play checks=1', 'play audit=1&widths=12', 'play audit=1&widths=17', 'play audit=1&widths=22', 'play audit=1&widths=24',
   'midnight', 'cloudbreak part=12', 'cloudbreak part=22', 'cloudbreak part=boss', 'breakwater part=12', 'breakwater part=22', 'breakwater part=boss',
   'hydra', 'hydra seed=1', 'hydra seed=2', 'hydra seed=3', 'hydra seed=4', 'laser', 'upgrades', 'upgrades seed=1', 'reset', 'levels part=enter',
-  'endless part=flow', 'endless part=cards', 'endless part=forge', 'endless part=place', 'sound part=misc')
+  'endless part=flow', 'endless part=cards', 'endless part=forge', 'endless part=mounts', 'endless part=place', 'sound part=misc')
 $list += 0..5 | ForEach-Object { "citadel part=$_" }
 $list += 0..7 | ForEach-Object { "sound part=$_" }
 $list += foreach ($w in 12, 22) { foreach ($from in 1, 7, 13, 19) { "endless part=gen&w=$w&from=$from" } }

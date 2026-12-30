@@ -141,6 +141,7 @@ Z.endless = (() => {
     if (plan) run.hull = plan.hull;
     return {
       name: `Sector ${n}`, place: zone.name, theme: zone.theme, palette: zone.palette, boss: plan ? 'forged' : zone.boss, plan, heft: plan ? 1 : heft(zone.boss, n),
+      tough: 1 + 0.28 * (n - 1), // health of everything but bosses. Cards can't keep up with much more
       tier: 0.45 * (n - 1) + 0.06 * (n - 1) ** 2, seed: Math.floor(between(1, 5000)), scroll: Math.min(10.5, 9 + 0.15 * (n - 1)), length, land, script: a.list,
     };
   }

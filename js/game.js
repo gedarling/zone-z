@@ -360,14 +360,14 @@ Z.game = (() => {
     if (p.shieldDelay <= 0) p.shield = Math.min(p.maxShield, p.shield + (7 + 3 * Math.floor(S.up('shield') / 2)) * dt);
 
     // Weapons
-    const rate = 1 + 0.1 * S.up('rapid');
+    const rate = 1 + 0.1 * S.up('rapid'), extra = 1 + 0.06 * Math.max(0, p.power - 3);
     if (input.fire && S.time > 1) {
       p.gun -= dt;
       p.wing -= dt;
       p.missile -= dt;
       if (p.gun <= 0) {
         p.gun = Math.max(0, p.gun + 0.125 / rate);
-        for (const [dx, a, dmg] of Z.CANNON[Math.min(8, 1 + S.up('cannon') + p.power)]) fire(p.x + dx, p.y + 1.6, Math.PI / 2 + a, dmg);
+        for (const [dx, a, dmg] of Z.CANNON[Math.min(8, 1 + S.up('cannon') + Math.min(3, p.power))]) fire(p.x + dx, p.y + 1.6, Math.PI / 2 + a, dmg * extra);
         for (const d of p.wingmen) if (d.kind === 'escortDrone') { fire(d.x, d.y + 0.6, Math.PI / 2, 4); d.kick = 0.6; }
         sfx('shot');
       }
@@ -399,7 +399,7 @@ Z.game = (() => {
     const info = Z.ENEMIES[type];
     const e = {
       type, info, x, y, x0: x, vx: 0, vy: 0, yaw: Math.PI, roll: 0, t: 0, flash: 0, scale: 1,
-      hp: info.hp * (info.boss || info.part ? S.level.heft || 1 : 1 + 0.5 * S.tier), r: info.r, seed: Math.random() * TAU, clock: {}, ...opts,
+      hp: info.hp * (info.boss || info.part ? S.level.heft || 1 : S.level.tough || 1 + 0.5 * S.tier), r: info.r, seed: Math.random() * TAU, clock: {}, ...opts,
     };
     e.maxHp = e.hp;
     if (info.ground) {
@@ -1400,7 +1400,7 @@ Z.game = (() => {
   function choosePower() {
     const p = S.player;
     const odds = {
-      power: p.power < 3 ? 3 : 0,
+      power: p.power < 3 ? 3 : 0, // past that, endless only gives them out as gifts
       repair: p.armor < p.maxArmor * 0.5 ? 4 : p.armor < p.maxArmor ? 1.5 : 0,
       shield: 1.2, bomb: p.bombs < 5 ? 1 : 0, drones: p.drones > 0 ? 0 : 1.2,
     };
@@ -1412,7 +1412,7 @@ Z.game = (() => {
 
   const PICKUPS = {
     credit: { act: () => earn(50) },
-    power: { name: 'Cannon boosted', act: p => { if (p.power < 3) p.power++; else earn(200); } },
+    power: { name: p => p.power < 3 || S.run ? 'Cannon boosted' : 'Cannon already at full boost, +200 credits', act: p => { if (p.power < 3 || S.run) p.power++; else earn(200); } },
     repair: { name: 'Armor repaired', act: p => { p.armor = Math.min(p.maxArmor, p.armor + 35); } },
     shield: { name: 'Shield full, +30 for 6 seconds', act: p => { p.shield = p.maxShield + 30; p.shieldDelay = 6; } },
     bomb: { name: 'Bomb loaded', act: p => { p.bombs = Math.min(6, p.bombs + 1); } },
@@ -1439,9 +1439,10 @@ Z.game = (() => {
       k.y += k.vy * dt;
       if (d < 1.7 && S.phase !== 'dead') {
         k.gone = true;
-        PICKUPS[k.kind].act(p);
+        const { name, act } = PICKUPS[k.kind], text = typeof name === 'function' ? name(p) : name;
+        act(p);
         if (k.kind === 'credit') sfx('credit');
-        else { sfx('pickup'); pulse(p.x, p.y, 3, GREEN); S.hooks.toast(PICKUPS[k.kind].name); }
+        else { sfx('pickup'); pulse(p.x, p.y, 3, GREEN); S.hooks.toast(text); }
       }
       if (k.y < view.bottom - 2) k.gone = true;
     }

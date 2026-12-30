@@ -7,7 +7,7 @@ $runs = foreach ($r in & "$PSScriptRoot\many.ps1" $pages) {
   foreach ($line in $r.Text -split "`n") {
     if ($line -match '^END (\w+) sector (\d+) t=(\d+) score (\d+) (\w*) (\w*).*boss\): ?(.*)') {
       $read = $true
-      [pscustomobject]@{ Kind = $r.Name -replace ' \d+$'; End = $Matches[1]; Sector = [int]$Matches[2]; Time = [int]$Matches[3]; Theme = $Matches[5]; Fights = $Matches[7] }
+      [pscustomobject]@{ Kind = $r.Name -replace ' \d+$'; End = $Matches[1]; Sector = [int]$Matches[2]; Time = [int]$Matches[3]; Theme = $Matches[5]; Boost = [int]([regex]::Match($line, 'boost (\d+)').Groups[1].Value); Fights = $Matches[7] }
     }
   }
   if (-not $read) { Write-Warning "$($r.Name): $($r.Text)" }
@@ -17,6 +17,7 @@ function Get-Minutes($s) { [Math]::Round($s / 60, 1) }
 $runs | Group-Object Kind | ForEach-Object { "$($_.Name): " + (($_.Group | Sort-Object Time | ForEach-Object { "s$($_.Sector)/$(Get-Minutes $_.Time)m$(if ($_.End -eq 'limit') { '+' })" }) -join '  ') }
 $sorted = @($runs | Sort-Object Time); $mid = $sorted[[int][Math]::Floor($sorted.Count / 2)]
 $where = ($runs | Where-Object End -eq 'down' | Group-Object Theme | Sort-Object Count -Descending | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '
+"Cannon boost at the end, by sector reached: " + (($runs | Sort-Object Sector | ForEach-Object { "s$($_.Sector) +$($_.Boost)" }) -join ', ')
 "All $($sorted.Count): median sector $($mid.Sector), $(Get-Minutes $mid.Time) min. Shot down in: $where. A + means still flying at the limit."
 'Seconds each boss took, by sector:'
 [regex]::Matches(($runs.Fights -join ' '), '(\w+)@(\d+):(\d+)\+(\d+)') | ForEach-Object { [pscustomobject]@{ Boss = $_.Groups[1].Value; Sector = [int]$_.Groups[2].Value; Time = [int]$_.Groups[4].Value } } |
