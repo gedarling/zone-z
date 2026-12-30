@@ -278,9 +278,9 @@ Z.game = (() => {
     sfx(p.low ? 'dive' : 'climb');
   }
 
-  function fire(x, y, angle, dmg) {
+  function fire(x, y, angle, dmg, chain = 0) {
     const pierce = S.up('pierce'); // how many more targets it can go through
-    S.rounds.push({ low: S.player.low, x, y, vx: Math.cos(angle) * 42, vy: Math.sin(angle) * 42, a: angle, dmg: R.pierced(S.up, dmg), pierce, struck: null, fire: R.flame(S.up) });
+    S.rounds.push({ low: S.player.low, x, y, vx: Math.cos(angle) * 42, vy: Math.sin(angle) * 42, a: angle, dmg: R.pierced(S.up, dmg), pierce, struck: null, fire: R.flame(S.up), chain });
   }
 
   function updatePlayer(dt, input) {
@@ -370,7 +370,7 @@ Z.game = (() => {
       if (p.gun <= 0) {
         p.gun = Math.max(0, p.gun + 0.125 / rate);
         for (const [dx, a, dmg] of R.cannon(S.up, p.power)) fire(p.x + dx, p.y + 1.6, Math.PI / 2 + a, dmg);
-        for (const d of p.wingmen) if (d.kind === 'escortDrone') { fire(d.x, d.y + 0.6, Math.PI / 2, 4); d.kick = 0.6; }
+        for (const d of p.wingmen) if (d.kind === 'escortDrone') { fire(d.x, d.y + 0.6, Math.PI / 2, 4, S.up('chain')); d.kick = 0.6; }
         sfx('shot');
       }
       if (S.up('wing') && p.wing <= 0) {
@@ -378,7 +378,7 @@ Z.game = (() => {
         for (const d of p.wingmen) {
           if (d.kind !== 'gunDrone') continue;
           const [a, dmg] = Z.WING[S.up('wing')][d.index];
-          fire(d.x, d.y + 0.7, Math.PI / 2 - d.side * a, dmg);
+          fire(d.x, d.y + 0.7, Math.PI / 2 - d.side * a, dmg, S.up('chain'));
           d.kick = 1;
         }
       }
@@ -1387,10 +1387,24 @@ Z.game = (() => {
     e.zap = every;
     p.shield = Math.max(0, p.shield - cost);
     p.shieldDelay = Math.max(p.shieldDelay, 1);
-    S.bolts.push({ x: p.x, y: p.y, e, t: 0, life: 0.16, seed: rand(0, 99) });
+    S.bolts.push({ from: p, to: e, size: 1, t: 0, life: 0.16, seed: rand(0, 99) });
     spark(e.x, e.y, 4, CYAN, 8, 0.25, 0.3);
     sfx('zap');
     damage(e, R.shock(S.up, e.info, S.level));
+  }
+  // Chain lightning goes on from whatever a drone hit to the nearest enemy, and on again from there.
+  function chainOn(b, struck) {
+    const hit = [struck], { reach, share } = Z.CHAIN;
+    for (let from = struck, n = b.chain; n > 0 && S.phase !== 'won'; n--) {
+      const far = e => Math.hypot(e.x - from.x, e.y - from.y);
+      const next = S.enemies.filter(e => !e.gone && !hit.includes(e) && targetable(e, b.low) && !e.shut && reaches(e, from.x, from.y, reach)).sort((a, b) => far(a) - far(b))[0];
+      if (!next) return;
+      hit.push(next);
+      S.bolts.push({ from, to: next, size: 0.6, t: 0, life: 0.12, seed: rand(0, 99) });
+      if (S.time > (S.crackle || 0)) { S.crackle = S.time + 0.2; sfx('zap'); } // drones fire too fast to hear each one
+      damage(next, b.dmg * share);
+      from = next;
+    }
   }
   // Explosive warheads hurt everything around whatever they hit.
   function burstOn(m, struck) {
@@ -1584,7 +1598,9 @@ Z.game = (() => {
         if (b.pierce && !e.info.boss && !e.locked) { b.pierce--; (b.struck ||= []).push(e); } else b.gone = true;
         spark(b.x, b.y, e.locked || e.shut ? 1 : 2, e.locked || e.shut ? WHITE : CYAN, 6, 0.2, 0.2);
         if (b.fire && !e.locked && !e.shut) e.fire = (e.fire || 0) + b.dmg * b.fire;
+        const open = !e.locked && !e.shut;
         damage(e, b.dmg);
+        if (b.chain && open) chainOn(b, e);
         break;
       }
     }
@@ -1866,7 +1882,7 @@ Z.game = (() => {
     const p = S.player, t = S.time;
 
     // Lightning from one place to another, in a color.
-    const bolt = (x0, y0, x1, y1, seed, color) => {
+    const bolt = (x0, y0, x1, y1, seed, color, size = 1) => {
       const n = 9, dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, at = [];
       for (let i = 0; i <= n; i++) {
         const wild = i % n ? (Z.hash(i, calm ? 0 : Math.floor(t * 18), Math.floor(seed * 99)) - 0.5) * 0.95 : 0;
@@ -1875,12 +1891,12 @@ Z.game = (() => {
       for (const [w, c, layer, k] of [[0.42, INK, NORMAL, 0.8], [0.24, color, NORMAL, 1], [0.1, WHITE, NORMAL, 1], [0.8, color, GLOW, 0.25]]) {
         for (let i = 0; i < n; i++) {
           const [x, y] = at[i], [u, v] = at[i + 1];
-          bar(layer, (x + u) / 2, (y + v) / 2, Math.hypot(u - x, v - y) + 0.08, w, Math.atan2(v - y, u - x), c, k);
+          bar(layer, (x + u) / 2, (y + v) / 2, Math.hypot(u - x, v - y) + 0.08, w * size, Math.atan2(v - y, u - x), c, k);
         }
       }
     };
     for (const e of S.enemies) if (e.link) bolt(e.x, e.y, e.link.x, e.link.y, e.seed, HOT); // the wires between balloons
-    for (const b of S.bolts) bolt(p.x, p.y, b.e.x, b.e.y, b.seed, CYAN);
+    for (const b of S.bolts) bolt(b.from.x, b.from.y, b.to.x, b.to.y, b.seed, CYAN, b.size);
     // Elites: a barrier while the escort is alive, and a glow on one that will burst.
     for (const e of S.enemies) {
       if (e.elite === 'escort' && e.locked) ring(NORMAL, e.x, e.y, 2.3, 2.5, 8, -t, WHITE, 0.55 + 0.25 * Math.sin(t * 5));

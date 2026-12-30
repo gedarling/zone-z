@@ -52,7 +52,7 @@ Z.rules = {
   // How strong endless is at sector n. Enemy health has to stay in step with what the cards
   // and boosts add. They add up faster from about sector 13. By the late twenties most are
   // fitted and stat cards take over, which add less, so enemies get ahead and every run ends.
-  tough: n => 1 + 0.28 * (n - 1) + 0.025 * Math.max(0, n - 13) ** 2 + 0.06 * Math.max(0, n - 26) ** 2, // everything but bosses
+  tough: n => 1 + 0.28 * (n - 1) + 0.022 * Math.max(0, n - 13) ** 2 + 0.06 * Math.max(0, n - 26) ** 2, // everything but bosses
   // The health of a whole made-up boss. The zones' own are brought most of the way to it.
   bossHealth: n => 3000 * (1 + 0.4 * (n - 1)) ** 0.7 * Z.rules.tough(n) / (1 + 0.28 * (n - 1)),
   sting: n => 1 + 0.03 * Math.max(0, n - 11), // bullet damage, once the tier no longer adds to it
