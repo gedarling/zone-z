@@ -1051,7 +1051,7 @@ Z.game = (() => {
     e.y += clamp((y - e.y) * Math.min(1, dt * 2.5), -top * dt, top * dt);
   };
   // How each hull gets about. `room` is how far it can go to either side.
-  const LUNGE = { warn: 1, down: 0.65, back: 2.2, reach: 12.5 };
+  const LUNGE = { warn: 1, down: 0.4, back: 1.6, reach: 14 };
   const STEER = {
     drift(e, dt, room) { glide(e, Math.sin(e.fight * 0.5) * room, e.hull.y + Math.sin(e.fight * 0.9) * 0.6, dt, 8); },
     circle(e, dt, room) { glide(e, Math.sin(e.fight * 0.6) * room, e.hull.y + Math.cos(e.fight * 0.6) * 1.6, dt, 8); },
@@ -1062,13 +1062,13 @@ Z.game = (() => {
     // Follows you about, then marks a lane and charges down it.
     charge(e, dt, room) {
       if (e.lunge === null) {
-        glide(e, clamp(S.player.x, -room, room), e.hull.y, dt, 4.5);
-        if (every(e, 'lunge', 9, dt, 6)) { e.lunge = 0; sfx('charge'); }
+        glide(e, clamp(S.player.x, -room, room), e.hull.y, dt, 6.5);
+        if (every(e, 'lunge', 7, dt, 4.5)) { e.lunge = 0; sfx('charge'); }
         return;
       }
       const t = (e.lunge += dt) - LUNGE.warn, k = t < LUNGE.down ? t / LUNGE.down : 1 - (t - LUNGE.down) / LUNGE.back;
       if (t < 0) return;
-      e.y = e.hull.y - LUNGE.reach * k * k * (3 - 2 * k);
+      e.y = e.hull.y - LUNGE.reach * k * k * (t < LUNGE.down ? 1 : 3 - 2 * k); // slams down, then eases back
       if (t >= LUNGE.down + LUNGE.back) e.lunge = null;
     },
   };
@@ -1454,9 +1454,9 @@ Z.game = (() => {
     return Math.hypot(e.x - x, e.y - y) < e.r + r;
   }
 
-  // Your shots pass over the hull of a made-up boss to reach its pods, until the core opens.
-  function struck(e, x, y, r) {
-    if (e.type === 'forged' && !e.open) return Math.hypot(e.x - e.hull.core[0] - x, e.y - e.hull.core[1] - y) < 1.5 + r;
+  // While a made-up boss has pods, your shots pass over its hull to reach them and only the core stops them.
+  function reaches(e, x, y, r) {
+    if (e.type === 'forged' && (!e.open || podsOf(e).length)) return Math.hypot(e.x - e.hull.core[0] - x, e.y - e.hull.core[1] - y) < (e.open ? 1.9 : 1.5) + r;
     return touches(e, x, y, r);
   }
 
@@ -1521,7 +1521,7 @@ Z.game = (() => {
       if (b.y > view.top + 0.5 || Math.abs(b.x) > edge) { b.gone = true; continue; }
       if (S.terrain.hit(b.x, b.y + S.dist)) { b.gone = true; spark(b.x, b.y, 2, Z.rgb(S.level.palette.rim), 5, 0.18, 0.25); continue; }
       for (const e of S.enemies) {
-        if (e.gone || (e.type !== 'missile' && !sameLevel(e, b.low)) || !struck(e, b.x, b.y, 0.25) || b.struck?.includes(e)) continue;
+        if (e.gone || (e.type !== 'missile' && !sameLevel(e, b.low)) || !reaches(e, b.x, b.y, 0.25) || b.struck?.includes(e)) continue;
         if (b.pierce && !e.info.boss && !e.locked) { b.pierce--; (b.struck ||= []).push(e); } else b.gone = true;
         spark(b.x, b.y, e.locked || e.shut ? 1 : 2, e.locked || e.shut ? WHITE : CYAN, 6, 0.2, 0.2);
         damage(e, b.dmg);
@@ -1549,7 +1549,7 @@ Z.game = (() => {
       m.x += Math.cos(m.a) * m.v * dt;
       m.y += Math.sin(m.a) * m.v * dt;
       if (Math.random() < dt * 40) spark(m.x, m.y, 1, AMBER, 1, 0.2, 0.25);
-      const struck = S.enemies.find(e => !e.gone && sameLevel(e, m.low) && touches(e, m.x, m.y, 0.4));
+      const struck = S.enemies.find(e => !e.gone && sameLevel(e, m.low) && reaches(e, m.x, m.y, 0.4));
       if (struck) { damage(struck, m.dmg); m.gone = true; spark(m.x, m.y, 6, FIRE, 8, 0.3, 0.3); }
       else if (m.t > 3.5 || m.y > view.top + 3 || (m.t > 0.25 && S.terrain.hit(m.x, m.y + S.dist))) { m.gone = true; spark(m.x, m.y, 4, FIRE, 5, 0.25, 0.3); }
     }
