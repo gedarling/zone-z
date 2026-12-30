@@ -463,6 +463,14 @@ Z.game = (() => {
   }
 
   const aim = e => Math.atan2(S.player.y - e.y, S.player.x - e.x);
+  // Ground guns only fire at what is still ahead of them, by at least `margin`. Turn the part
+  // named by `key` to follow you until then, and back to face down the screen once you are past.
+  function follow(e, dt, margin, key = 'yaw2') {
+    const ahead = e.y > S.player.y + margin, want = (ahead ? aim(e) : DOWN) - Math.PI / 2;
+    const diff = Math.atan2(Math.sin(want - e[key]), Math.cos(want - e[key])), most = (ahead ? 9 : 3) * dt;
+    e[key] = e[key] === undefined ? want : e[key] + clamp(diff, -most, most);
+    return ahead;
+  }
   function shoot(x, y, angle, speed, r = 0.36) {
     if (S.shots.length > 500 || S.phase === 'dead' || S.phase === 'won') return;
     const v = speed * (1 + 0.08 * S.fierce); // capped, so bullets can always be dodged
@@ -669,8 +677,7 @@ Z.game = (() => {
     // Aimed three-round bursts.
     turret(e, dt) {
       const a = aim(e);
-      e.yaw2 = a - Math.PI / 2;
-      if (!onScreen(e) || e.y < S.player.y - 1) return;
+      if (!follow(e, dt, -1) || !onScreen(e)) return;
       if (every(e, 'burst', 2.3, dt, 0.8)) e.left = 3;
       if (e.left && every(e, 'gun', 0.13, dt, 0)) { e.left--; shoot(e.x + Math.cos(a) * 1.4, e.y + Math.sin(a) * 1.4, a, 10); }
     },
@@ -686,8 +693,7 @@ Z.game = (() => {
     // Fires a salvo at the area around you. Each shell fills its marked circle.
     flakcannon(e, dt) {
       const a = aim(e);
-      e.yaw2 = a - Math.PI / 2;
-      if (onScreen(e) && e.y > S.player.y - 1 && every(e, 'salvo', 4.2, dt, 0.8)) { salvo(e.x + Math.cos(a) * 1.8, e.y + Math.sin(a) * 1.8, 4); e.flash = 0.6; }
+      if (follow(e, dt, -1) && onScreen(e) && every(e, 'salvo', 4.2, dt, 0.8)) { salvo(e.x + Math.cos(a) * 1.8, e.y + Math.sin(a) * 1.8, 4); e.flash = 0.6; }
     },
     searchlight(e, dt) {
       const lamp = (e.lamps ||= [{ mx: 0, my: 0, r: 2.1, heat: 0, rest: 0 }])[0], t = e.t * 0.8 + e.seed;
@@ -698,21 +704,18 @@ Z.game = (() => {
     tank(e, dt) {
       drive(e, dt);
       const a = aim(e);
-      e.yaw2 = a - Math.PI / 2;
-      if (onScreen(e) && e.y > S.player.y + 2 && every(e, 'gun', 3, dt, 1.2)) shoot(e.x + Math.cos(a) * 1.4, e.y + Math.sin(a) * 1.4, a, 8, 0.52);
+      if (follow(e, dt, 2) && onScreen(e) && every(e, 'gun', 3, dt, 1.2)) shoot(e.x + Math.cos(a) * 1.4, e.y + Math.sin(a) * 1.4, a, 8, 0.52);
     },
     // Stops, marks a line to where you are, then burns along it.
     lasertank(e, dt) {
       if (S.beams.some(b => b.e === e)) return;
       drive(e, dt);
       const a = aim(e);
-      e.yaw2 = a - Math.PI / 2;
-      if (onScreen(e) && e.y > S.player.y + 3 && every(e, 'beam', 2.4, dt, 0.7)) beam(e, Math.cos(a) * 2, Math.sin(a) * 2, a, { warn: 1, life: 0.6, width: 0.8, rock: true });
+      if (follow(e, dt, 3) && onScreen(e) && every(e, 'beam', 2.4, dt, 0.7)) beam(e, Math.cos(a) * 2, Math.sin(a) * 2, a, { warn: 1, life: 0.6, width: 0.8, rock: true });
     },
     // Missile launcher: swings round, then lets one seeker go.
     sam(e, dt) {
-      e.yaw = aim(e) - Math.PI / 2;
-      if (onScreen(e) && e.y > S.player.y + 3 && every(e, 'missile', 3.8, dt, 1.1)) { spawn('missile', e.x, e.y, { a: aim(e) }); e.flash = 0.8; sfx('missile'); }
+      if (follow(e, dt, 3, 'yaw') && onScreen(e) && every(e, 'missile', 3.8, dt, 1.1)) { spawn('missile', e.x, e.y, { a: aim(e) }); e.flash = 0.8; sfx('missile'); }
     },
     // Glides under water, comes up to fire a spread of missiles, then goes back down.
     submarine(e, dt) {
