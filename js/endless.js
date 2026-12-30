@@ -128,7 +128,10 @@ Z.endless = (() => {
       const t = tight(at) || tight(at + 20), leader = k % 3 === 0;
       const local = theme.air.filter(f => suits(f, t, at));
       const f = choose(leader ? LEADERS : local.length && roll() < 0.4 ? local : AIR, t, at);
-      f.put(a, Math.round(at), side(), t, leader && ++leaders % 4 ? { gift: GIFTS[gifts++ % GIFTS.length] } : {});
+      const lead = leader && ++leaders % 4 ? { gift: GIFTS[gifts++ % GIFTS.length] } : {};
+      // Escorts circle too wide for a gorge.
+      if (leader && n >= Z.ELITE.from && roll() < Z.rules.elites(n)) lead.elite = pick(Z.ELITE.traits.filter(trait => !t || trait !== 'escort'));
+      f.put(a, Math.round(at), side(), t, lead);
       at += f.len + Math.max(3, between(14, 20) - 1.4 * n);
     }
     if (theme.ground.length) for (let at = 45; at < length - 35;) {
@@ -155,23 +158,36 @@ Z.endless = (() => {
   };
   const BIG = { laser: { id: 'twin', name: 'Twin laser', note: 'Two beams at once' }, bomb: { id: 'superBomb', name: 'Super bombs', note: 'More than double the damage, and clears all bullets for 2 seconds' } };
   function deal(run) {
-    const n = run.bosses, big = n > 0 && n % 3 === 0;
+    const n = run.bosses, big = n > 0 && n % 3 === 0, jump = big ? 2 : 1;
     let count = 0;
     const pick = list => list.splice(Math.floor(Z.hash(run.seed, 500 + n, ++count) * list.length), 1)[0];
-    const piles = Z.TREES.map(tree => tree.steps.flatMap(step => {
+    const piles = Z.TREES.map(tree => [...tree.steps.flatMap(step => {
       const sides = step.options || [step], taken = sides.find(o => run.up[o.id]);
       return sides.filter(o => o.id !== 'contract' && (!taken || o === taken) && (run.up[o.id] || 0) < step.costs.length).map(o => {
-        const from = run.up[o.id] || 0, level = Math.min(step.costs.length, from + (big ? 2 : 1));
+        const from = run.up[o.id] || 0, level = Math.min(step.costs.length, from + jump);
         const note = NOTES[o.id] ? NOTES[o.id](level) : o.id === 'cannon' ? o.notes.slice(from, level).join('. ') : o.notes[level - 1];
         return { id: o.id, name: o.name, group: tree.name, from, level, most: step.costs.length, note };
       });
-    }));
+    }), ...Z.EXTRAS.filter(x => x.tree === tree.id && run.up[x.needs] && (run.up[x.id] || 0) < x.notes.length).map(x => {
+      const from = run.up[x.id] || 0, level = Math.min(x.notes.length, from + jump);
+      return { id: x.id, name: x.name, group: tree.name, from, level, most: x.notes.length, note: x.notes[level - 1] };
+    })]);
+    // A tree with nothing left to fit goes on to cards that only add to the numbers.
+    // The laser and bombs have their own, from when they are fully upgraded.
+    Z.TREES.forEach((tree, i) => {
+      const full = !piles[i].length;
+      for (const s of Z.STATS) if (s.tree === tree.id && (s.needs ? run.up[s.needs] >= s.level : full)) {
+        const from = run.up[s.id] || 0, level = from + jump;
+        piles[i].push({ id: s.id, name: s.name, group: tree.name, from, level, most: 0, note: s.note(() => level) });
+      }
+    });
     // Every third boss, the weapon you fire yourself can take its last step.
     const special = big && Object.keys(BIG).find(id => run.up[id] && !run.up[BIG[id].id]);
     const cards = piles.map((pile, i) => !i && special ? { ...BIG[special], group: Z.TREES[0].name, from: 0, level: 1, most: 1 } : pile.length ? pick(pile) : null).filter(Boolean);
     const rest = piles.flat();
     while (cards.length < 3 && rest.length) cards.push(pick(rest));
-    return { big, cards: cards.length ? cards : [{ id: 'patch', name: 'Full repair', group: 'Defense', from: 0, level: 1, most: 1, note: 'Every upgrade is fitted. Back to full armor' }] };
+    if (cards.length < 3) cards.push({ id: 'patch', name: 'Full repair', group: 'Utility', from: 0, level: 1, most: 0, note: 'Back to full armor' });
+    return { big, cards };
   }
   const take = (run, card) => { run.up[card.id] = card.level; };
 

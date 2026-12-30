@@ -13,6 +13,7 @@ Z.rules = {
   impact: up => [1, 0.75, 0.55, 0.4][up('plating')], // what is left of the damage from hitting things
   magnet: (up, wide) => [3.4, 7, 14][up('magnet')] * (0.6 + 0.4 * wide),
   pay: (up, credits) => Math.round(credits * (1 + 0.1 * up('contract'))),
+  guard: up => 1 / (1 + 0.05 * up('guard')), // what is left of any damage
   luck: (up, chance) => chance * (1 + 0.25 * up('beacon')), // towards the next power-up
 
   // ---- Its weapons -----------------------------------------------------------
@@ -21,6 +22,12 @@ Z.rules = {
   FULL_BOOST: 3,
   fireRate: up => 1 + 0.1 * up('rapid'),
   pierced: (up, damage) => damage * (1 + 0.05 * up('pierce')),
+  might: up => 1 + 0.05 * up('might'), // on all the damage you do
+  focus: up => 1 + 0.5 * up('focus'), // on the laser's
+  payload: up => 1 + 0.25 * up('payload'), // on a bomb's. Less, because bombs also clear bullets
+  flame: up => 0.15 * up('flame'), // the share of a round's damage that it does again as fire
+  FADE: 1.2, // the share of a fire that burns off in a second
+  shock: (up, info, level) => Z.SHOCK.damage[up('shock')] * (level.tough || 1) * (info.boss || info.part ? Z.SHOCK.boss : 1),
   cannon(up, boost) {
     const row = Z.CANNON[Math.min(8, 1 + up('cannon') + Math.min(this.FULL_BOOST, boost))], extra = 1 + 0.06 * Math.max(0, boost - this.FULL_BOOST);
     return row.map(([x, angle, damage]) => [x, angle, damage * extra]);
@@ -43,12 +50,15 @@ Z.rules = {
   bulletDamage: (level, wide) => 12 * (1 + 0.2 * Math.min(level.tier, 10)) * (level.sting || 1) / (0.7 + 0.3 * wide),
 
   // How strong endless is at sector n. Enemy health has to stay in step with what the cards
-  // and boosts add. They add up faster from about sector 13, and run out around sector 29.
-  // From there on enemies get ahead, so that every run ends.
-  tough: n => 1 + 0.28 * (n - 1) + 0.03 * Math.max(0, n - 13) ** 2, // everything but bosses
+  // and boosts add. They add up faster from about sector 13. By the late twenties most are
+  // fitted and stat cards take over, which add less, so enemies get ahead and every run ends.
+  tough: n => 1 + 0.28 * (n - 1) + 0.025 * Math.max(0, n - 13) ** 2 + 0.06 * Math.max(0, n - 26) ** 2, // everything but bosses
   // The health of a whole made-up boss. The zones' own are brought most of the way to it.
   bossHealth: n => 3000 * (1 + 0.4 * (n - 1)) ** 0.7 * Z.rules.tough(n) / (1 + 0.28 * (n - 1)),
   sting: n => 1 + 0.03 * Math.max(0, n - 11), // bullet damage, once the tier no longer adds to it
+
+  // The chance that a group with a bigger aircraft in it is led by an elite.
+  elites: n => n < Z.ELITE.from ? 0 : Math.min(0.35, 0.15 + 0.01 * (n - Z.ELITE.from)),
 
   // How likely each power-up is to be the next one, given the plane `p`.
   odds: (p, room) => ({

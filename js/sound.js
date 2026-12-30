@@ -59,6 +59,7 @@ Z.sound = (() => {
   const FX = {
     shot: () => tone(1100, 420, 0.05, 0.018),
     ping: () => tone(2100, 1500, 0.04, 0.03, 'triangle'),
+    zap: () => { tone(1900, 300, 0.07, 0.05, 'sawtooth'); noise(0.08, 0.08, 5000, 2500); },
     boom: () => { noise(0.3, 0.22, 1800, 200); tone(150, 45, 0.22, 0.14, 'triangle'); },
     splash: () => { noise(0.45, 0.22, 900, 2600); },
     bigboom: () => { noise(0.9, 0.5, 1500, 90); tone(110, 28, 0.7, 0.35, 'triangle'); },

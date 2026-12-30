@@ -27,6 +27,7 @@ tests\page.ps1 play "zone=5&boss=6&hp=0.4&up=0.6" -Picture           # its boss 
 tests\page.ps1 play "screen=hangar&up=1" -Picture                    # title, hangar, mission, paused or result
 tests\page.ps1 play "open=1&zone=7&screen=cards&nth=6" -Picture      # endless cards after the 6th boss
 tests\page.ps1 play "open=1&zone=7&hull=ring&theme=jungle&n=7&pods=6&ct=4" -Picture   # a made-up boss for sector 7
+tests\page.ps1 endless "part=elites&show=escort" -Picture          # an elite: escort, last or double, with type=lancer and so on
 ```
 
 ## Files

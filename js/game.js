@@ -48,7 +48,7 @@ Z.game = (() => {
     Object.assign(S, {
       level, tier: level.tier, fierce: Math.min(level.tier, 3), terrain: Z.makeTerrain(level), queue: populate(level),
       dist: 0, phase: 'fly', phaseTime: 0, done: false, boss: null, bossHp: 0, wreck: null,
-      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], debris: [],
+      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], bolts: [], debris: [],
       dark: 0, pace: 1, shake: 0,
       spawned: 0, killed: 0, targets: 0, rockHits: 0,
     });
@@ -178,6 +178,7 @@ Z.game = (() => {
   function hurt(amount, sound = 'hurt') {
     const p = S.player;
     if (p.safe > 0 || S.phase === 'dead' || S.phase === 'won') return false;
+    amount *= R.guard(S.up);
     const soaked = Math.min(p.shield, amount);
     p.shield -= soaked;
     p.armor -= amount - soaked;
@@ -219,7 +220,7 @@ Z.game = (() => {
       pulse(p.x, p.y, 38, FIRE, 1.2);
       for (let i = 0; i < 8; i++) explode(p.x + Math.cos(i / 8 * TAU) * 7, p.y + Math.sin(i / 8 * TAU) * 7, 2);
     }
-    for (const e of [...S.enemies]) if (e.y < view.top + 1) damage(e, e.info.boss ? boss : rest, true);
+    for (const e of [...S.enemies]) if (e.y < view.top + 1) damage(e, (e.info.boss ? boss : rest) * R.payload(S.up), true);
   }
 
   // The big laser: a moment to charge, then a beam straight ahead that moves with the plane.
@@ -259,7 +260,7 @@ Z.game = (() => {
         const struck = parts.find(([x, y, r]) => Math.abs(x - x0) < half + r && y + r > from && y - r < end);
         if (!struck) continue;
         if (Math.random() < dt * 40) spark(clamp(struck[0], x0 - half, x0 + half), struck[1] - struck[2] * 0.6, 1, WHITE, 9, 0.35, 0.3);
-        damage(e, dps * dt);
+        damage(e, dps * R.focus(S.up) * dt);
         if (S.phase === 'won') return;
       }
     }
@@ -279,7 +280,7 @@ Z.game = (() => {
 
   function fire(x, y, angle, dmg) {
     const pierce = S.up('pierce'); // how many more targets it can go through
-    S.rounds.push({ low: S.player.low, x, y, vx: Math.cos(angle) * 42, vy: Math.sin(angle) * 42, a: angle, dmg: R.pierced(S.up, dmg), pierce, struck: null });
+    S.rounds.push({ low: S.player.low, x, y, vx: Math.cos(angle) * 42, vy: Math.sin(angle) * 42, a: angle, dmg: R.pierced(S.up, dmg), pierce, struck: null, fire: R.flame(S.up) });
   }
 
   function updatePlayer(dt, input) {
@@ -402,6 +403,7 @@ Z.game = (() => {
       type, info, x, y, x0: x, vx: 0, vy: 0, yaw: Math.PI, roll: 0, t: 0, flash: 0, scale: 1,
       hp: R.health(info, S.level), r: info.r, seed: Math.random() * TAU, clock: {}, ...opts,
     };
+    if (e.elite) e.hp *= Z.ELITE.health;
     e.maxHp = e.hp;
     if (info.ground) {
       const spot = opts.spot || S.terrain.site(x, opts.Y, standing(info));
@@ -422,6 +424,10 @@ Z.game = (() => {
     if (type === 'raider') Object.assign(e, { sunk: opts.fly ? 0 : 1, under: !opts.fly, hold: opts.hold ?? rand(4, 9.5) });
     if (down(e) && !info.boss && !S.hinted) { S.hinted = true; S.hooks.hint(); }
     if (counts(e)) S.spawned++;
+    if (e.elite) {
+      if (e.elite === 'escort') for (let i = 0; i < Z.ELITE.wasps; i++) spawn('wasp', x, y, { launched: true, around: e, slot: i / Z.ELITE.wasps * TAU });
+      if (!S.run.met) { S.run.met = true; S.hooks.toast('Elite: twice the health, and it drops a power-up', 3500); }
+    }
     return e;
   }
 
@@ -445,6 +451,14 @@ Z.game = (() => {
     e.clock[key] = (e.clock[key] ?? delay) - dt;
     if (e.clock[key] > 0) return false;
     e.clock[key] += gap;
+    return true;
+  }
+
+  // The same, for a volley. Elites that fire twice are true again a moment later.
+  function volley(e, key, gap, dt, delay) {
+    const again = e.again > 0 && (e.again -= dt) <= 0;
+    if (!every(e, key, gap, dt, delay)) return again;
+    if (e.elite === 'double') e.again = 0.4;
     return true;
   }
 
@@ -546,6 +560,14 @@ Z.game = (() => {
     },
     // Hangs for a moment, flashes, then rams.
     wasp(e, dt) {
+      if (e.around) { // an elite's escort
+        const a = e.slot + e.t * 1.5, far = 3.5 * Math.min(1, 0.4 + e.t);
+        e.x = e.around.x + Math.cos(a) * far;
+        e.y = e.around.y + Math.sin(a) * far;
+        e.yaw = a;
+        if (e.around.gone) e.gone = true; // it can only have flown off
+        return;
+      }
       if (e.t < 1.7) {
         e.y += (11 - e.y) * Math.min(1, dt * 3);
         e.yaw = aim(e) - Math.PI / 2;
@@ -560,7 +582,7 @@ Z.game = (() => {
     // Gunship: spread fans.
     hornet(e, dt) {
       hover(e, dt, 10, 3.5, 11);
-      if (e.t < 11 && every(e, 'fan', 1.9, dt, 1.4)) fan(e.x, e.y - 1.3, aim(e), 5 + Math.floor(S.fierce), 0.2, 8.5);
+      if (e.t < 11 && volley(e, 'fan', 1.9, dt, 1.4)) fan(e.x, e.y - 1.3, aim(e), 5 + Math.floor(S.fierce), 0.2, 8.5);
     },
     // Lines up above you, warns, then fires a beam straight down.
     lancer(e, dt) {
@@ -568,13 +590,13 @@ Z.game = (() => {
       if (e.t < 13) {
         e.y += (12.5 - e.y) * Math.min(1, dt * 1.8);
         if (!busy) e.x += clamp(S.player.x - e.x, -5 * dt, 5 * dt);
-        if (every(e, 'beam', 3.2, dt, 1.6)) beam(e, 0, -1.2, DOWN);
+        if (every(e, 'beam', 3.2, dt, 1.6)) for (const x of e.elite === 'double' ? [-1.5, 1.5] : [0]) beam(e, x, -1.2, DOWN);
       } else if (!busy) { e.vy -= 9 * dt; e.y += e.vy * dt; }
     },
     // Missile carrier: seekers you can shoot down.
     hammer(e, dt) {
       hover(e, dt, 9, 4, 14);
-      if (e.t < 14 && every(e, 'missile', 2.8, dt, 1.4)) {
+      if (e.t < 14 && volley(e, 'missile', 2.8, dt, 1.4)) {
         for (const s of [-1, 1]) spawn('missile', e.x + s * 1.45, e.y - 1, { a: DOWN + s * 0.6 });
         sfx('missile');
       }
@@ -595,7 +617,8 @@ Z.game = (() => {
       e.x = e.x0 + Math.sin(e.t * 0.6) * 2;
       e.yaw += 2.4 * dt;
       if (onScreen(e) && e.y > -8 && every(e, 'spiral', 0.24, dt, 0.6)) {
-        for (let i = 0; i < 3; i++) shoot(e.x, e.y, e.yaw + i / 3 * TAU, 6.5);
+        const arms = e.elite === 'double' ? 5 : 3; // twice as many would leave no way through
+        for (let i = 0; i < arms; i++) shoot(e.x, e.y, e.yaw + i / arms * TAU, 6.5);
       }
     },
     // Supply plane: unarmed except for the mines it sheds.
@@ -1337,11 +1360,41 @@ Z.game = (() => {
   function damage(e, amount, fromBomb) {
     if (e.gone || e.under || (S.phase === 'dead' && e.info.boss)) return; // no posthumous wins
     if (e.locked || (e.shut && !fromBomb)) { if (!fromBomb) sfx('ping'); return; } // bombs blast through shut doors
-    e.hp -= amount;
+    e.hp -= amount * R.might(S.up);
     if (e.info.splits) e.hp = Math.max(e.hp, e.maxHp * e.info.splits); // it always splits first
     if (e.floor) e.hp = Math.max(e.hp, e.floor); // one section at a time
     e.flash = Math.max(e.flash, e.info.boss ? 0.3 : 0.6);
     if (e.hp <= 0) kill(e);
+  }
+
+  // Burning rounds leave a fire, which does its damage over the next couple of seconds.
+  function burnOn(e, dt) {
+    if (!(e.fire > 0) || e.locked || e.shut || e.under) return;
+    const bit = e.fire * R.FADE * dt, flash = e.flash;
+    e.fire = e.fire > 0.05 ? e.fire - bit : 0;
+    if (Math.random() < dt * 16) spark(e.x + rand(-0.6, 0.6) * e.r, e.y + rand(-0.6, 0.6) * e.r, 1, Math.random() < 0.6 ? FIRE : GOLD, 3, 0.4, 0.45);
+    damage(e, bit);
+    e.flash = flash; // or it would stay white
+  }
+  // A live shield shocks whatever touches it.
+  function shock(e, dt) {
+    const p = S.player, { every, cost, reach } = Z.SHOCK;
+    e.zap = Math.max(0, (e.zap || 0) - dt);
+    if (e.zap || e.locked || e.shut || p.shield <= 0 || S.phase === 'won' || !touches(e, p.x, p.y, reach)) return;
+    e.zap = every;
+    p.shield = Math.max(0, p.shield - cost);
+    p.shieldDelay = Math.max(p.shieldDelay, 1);
+    S.bolts.push({ x: p.x, y: p.y, e, t: 0, life: 0.16, seed: rand(0, 99) });
+    spark(e.x, e.y, 4, CYAN, 8, 0.25, 0.3);
+    sfx('zap');
+    damage(e, R.shock(S.up, e.info, S.level));
+  }
+  // Explosive warheads hurt everything around whatever they hit.
+  function burstOn(m, struck) {
+    const { r, share } = Z.BLAST[S.up('blast')];
+    pulse(m.x, m.y, r, AMBER, 0.3);
+    spark(m.x, m.y, 8, FIRE, 12, 0.4, 0.35);
+    for (const e of [...S.enemies]) if (e !== struck && !e.gone && !e.locked && !e.shut && sameLevel(e, m.low) && reaches(e, m.x, m.y, r)) damage(e, m.dmg * share);
   }
 
   function kill(e) {
@@ -1390,6 +1443,8 @@ Z.game = (() => {
     if (e.type === 'gunmount') { e.parent.smoke.push(MOUNTS[e.slot]); S.shake = Math.max(S.shake, 0.8); }
     explode(e.x, e.y, clamp(info.r * 1.1, 0.7, 3));
     for (let i = 0; i < (e.launched ? 0 : info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
+    if (e.elite) drop(choosePower(), e.x, e.y);
+    if (e.elite === 'last') { S.shells.push({ x0: e.x, y0: e.y, x: e.x, y: e.y, t: 0, life: Z.ELITE.fuse, ring: Z.ELITE.ring }); sfx('charge'); }
     if (e.gift) drop(e.gift, e.x, e.y);
     else {
       S.luck += R.luck(S.up, info.drop);
@@ -1502,9 +1557,13 @@ Z.game = (() => {
       e.t += dt;
       e.flash = Math.max(0, e.flash - dt * 9);
       if (e.info.ground) place(e);
+      if (e.elite === 'escort') e.locked = S.enemies.some(o => o.around === e && !o.gone);
       if (S.phase !== 'won') BRAINS[e.type](e, dt);
+      burnOn(e, dt);
       if (e.y < view.bottom - 5 || (e.dive && e.y > view.top + 3) || (e.t > 2 && !e.info.ground && !e.info.boss && (Math.abs(e.x) > view.halfW + 4 && Math.abs(e.x) > FW + 8))) e.gone = true;
-      if (!e.gone && !e.info.ground && !e.info.sea && !e.under && (e.anyHeight || !!e.info.low === p.low || e.type === 'missile') && S.phase !== 'dead' && touches(e, p.x, p.y, 0.6)) {
+      const meets = !e.gone && !e.info.ground && !e.info.sea && !e.under && (e.anyHeight || !!e.info.low === p.low || e.type === 'missile') && S.phase !== 'dead';
+      if (meets && S.up('shock')) shock(e, dt);
+      if (meets && !e.gone && touches(e, p.x, p.y, 0.6)) {
         if (e.type === 'missile') { hurt(20 * impact()); explode(e.x, e.y, 0.7); e.gone = true; }
         else if (hurt(25 * impact())) { if (!e.info.boss && !e.locked) damage(e, 150); }
       }
@@ -1521,6 +1580,7 @@ Z.game = (() => {
         if (e.gone || (e.type !== 'missile' && !sameLevel(e, b.low)) || !reaches(e, b.x, b.y, 0.25) || b.struck?.includes(e)) continue;
         if (b.pierce && !e.info.boss && !e.locked) { b.pierce--; (b.struck ||= []).push(e); } else b.gone = true;
         spark(b.x, b.y, e.locked || e.shut ? 1 : 2, e.locked || e.shut ? WHITE : CYAN, 6, 0.2, 0.2);
+        if (b.fire && !e.locked && !e.shut) e.fire = (e.fire || 0) + b.dmg * b.fire;
         damage(e, b.dmg);
         break;
       }
@@ -1547,7 +1607,7 @@ Z.game = (() => {
       m.y += Math.sin(m.a) * m.v * dt;
       if (Math.random() < dt * 40) spark(m.x, m.y, 1, AMBER, 1, 0.2, 0.25);
       const struck = S.enemies.find(e => !e.gone && sameLevel(e, m.low) && reaches(e, m.x, m.y, 0.4));
-      if (struck) { damage(struck, m.dmg); m.gone = true; spark(m.x, m.y, 6, FIRE, 8, 0.3, 0.3); }
+      if (struck) { damage(struck, m.dmg); m.gone = true; spark(m.x, m.y, 6, FIRE, 8, 0.3, 0.3); if (S.up('blast')) burstOn(m, struck); }
       else if (m.t > 3.5 || m.y > view.top + 3 || (m.t > 0.25 && S.terrain.hit(m.x, m.y + S.dist))) { m.gone = true; spark(m.x, m.y, 4, FIRE, 5, 0.25, 0.3); }
     }
 
@@ -1575,7 +1635,7 @@ Z.game = (() => {
         continue;
       }
       explode(s.x, s.y, 0.8);
-      burst(s.x, s.y, 8, 8, s.x0);
+      burst(s.x, s.y, s.ring || 8, s.ring ? 7 : 8, s.x0);
       if (Math.hypot(s.x - p.x, s.y - p.y) < 1.9) hurt(pain * 1.3);
     }
 
@@ -1618,7 +1678,7 @@ Z.game = (() => {
       s.a += s.spin * dt;
       if (s.t > s.life) s.gone = true;
     }
-    for (const r of S.rings) if ((r.t += dt) > r.life) r.gone = true;
+    for (const r of [...S.rings, ...S.bolts]) if ((r.t += dt) > r.life) r.gone = true;
 
     if (S.wreck) { // the boss comes apart over a couple of seconds
       const w = S.wreck;
@@ -1626,7 +1686,7 @@ Z.game = (() => {
       w.t += dt;
     }
 
-    for (const key of ['enemies', 'rounds', 'seekers', 'shots', 'shells', 'beams', 'pickups', 'sparks', 'rings', 'debris']) {
+    for (const key of ['enemies', 'rounds', 'seekers', 'shots', 'shells', 'beams', 'pickups', 'sparks', 'rings', 'bolts', 'debris']) {
       if (S[key].some(o => o.gone)) S[key] = S[key].filter(o => !o.gone);
     }
 
@@ -1651,10 +1711,13 @@ Z.game = (() => {
 
   // ==== Drawing =============================================================
   const SHADOW = [0.03, 0.03, 0.06, 1];
-  const flatInk = [...INK, 1];
+  const flatInk = [...INK, 1], goldTrim = [...GOLD, 1];
 
   // A model with a crisp dark edge, so it reads against any terrain.
-  function solid(mesh, x, y, z, yaw, roll, scale, flash = 0, pitch = 0) {
+  function solid(mesh, x, y, z, yaw, roll, scale, flash = 0, pitch = 0, trim = null) {
+    if (trim) for (const [far, color, down] of [[0.44, flatInk, 0.55], [0.33, trim, 0.45]]) { // a band of color inside another dark edge
+      for (let i = 0; i < 8; i++) Z.gl.draw(mesh, Z.gl.matrix(x + Math.cos(i / 8 * TAU) * far, y + Math.sin(i / 8 * TAU) * far, z - down, yaw, roll, scale, pitch, 0.2), color);
+    }
     const o = 0.11;
     for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) Z.gl.draw(mesh, Z.gl.matrix(x + dx, y + dy, z - 0.35, yaw, roll, scale, pitch, 0.2), flatInk);
     Z.gl.draw(mesh, Z.gl.matrix(x, y, z, yaw, roll, scale, pitch), [1, 1, 1, flash]);
@@ -1759,7 +1822,7 @@ Z.game = (() => {
     Z.gl.overhead(eyeX, eyeY);
     for (const d of S.debris) solid(M[d.mesh], d.x, d.y, d.z, d.yaw, d.roll, 1, 0, d.pitch);
     for (const e of S.enemies) {
-      if (!down(e)) for (const b of bodies(e)) solid(M[b.mesh], b.x, b.y, b.z, b.yaw ?? e.yaw, e.roll, e.scale, e.flash);
+      if (!down(e)) for (const b of bodies(e)) solid(M[b.mesh], b.x, b.y, b.z, b.yaw ?? e.yaw, e.roll, e.scale, e.flash, 0, e.elite && goldTrim);
     }
     const blink = p.safe > 0 && S.time > 1.5 && S.phase !== 'won' && Math.sin(S.time * 40) > 0.2;
     if (alive) {
@@ -1799,20 +1862,26 @@ Z.game = (() => {
   function drawEffects(alive, calm) {
     const p = S.player, t = S.time;
 
-    // Wires crackle between balloons.
-    for (const e of S.enemies) {
-      if (!e.link) continue;
-      const n = 9, dx = e.link.x - e.x, dy = e.link.y - e.y, len = Math.hypot(dx, dy) || 1, at = [];
+    // Lightning from one place to another, in a color.
+    const bolt = (x0, y0, x1, y1, seed, color) => {
+      const n = 9, dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, at = [];
       for (let i = 0; i <= n; i++) {
-        const wild = i % n ? (Z.hash(i, calm ? 0 : Math.floor(t * 18), Math.floor(e.seed * 99)) - 0.5) * 0.95 : 0;
-        at.push([e.x + dx * i / n - dy / len * wild, e.y + dy * i / n + dx / len * wild]);
+        const wild = i % n ? (Z.hash(i, calm ? 0 : Math.floor(t * 18), Math.floor(seed * 99)) - 0.5) * 0.95 : 0;
+        at.push([x0 + dx * i / n - dy / len * wild, y0 + dy * i / n + dx / len * wild]);
       }
-      for (const [w, c, layer, k] of [[0.42, INK, NORMAL, 0.8], [0.24, HOT, NORMAL, 1], [0.1, WHITE, NORMAL, 1], [0.8, HOT, GLOW, 0.25]]) {
+      for (const [w, c, layer, k] of [[0.42, INK, NORMAL, 0.8], [0.24, color, NORMAL, 1], [0.1, WHITE, NORMAL, 1], [0.8, color, GLOW, 0.25]]) {
         for (let i = 0; i < n; i++) {
           const [x, y] = at[i], [u, v] = at[i + 1];
           bar(layer, (x + u) / 2, (y + v) / 2, Math.hypot(u - x, v - y) + 0.08, w, Math.atan2(v - y, u - x), c, k);
         }
       }
+    };
+    for (const e of S.enemies) if (e.link) bolt(e.x, e.y, e.link.x, e.link.y, e.seed, HOT); // the wires between balloons
+    for (const b of S.bolts) bolt(p.x, p.y, b.e.x, b.e.y, b.seed, CYAN);
+    // Elites: a barrier while the escort is alive, and a glow on one that will burst.
+    for (const e of S.enemies) {
+      if (e.elite === 'escort' && e.locked) ring(NORMAL, e.x, e.y, 2.3, 2.5, 8, -t, WHITE, 0.55 + 0.25 * Math.sin(t * 5));
+      if (e.elite === 'last') ngon(GLOW, e.x, e.y, 1.5 + 0.25 * Math.sin(t * 7), 10, t, AMBER, 0.5);
     }
     // Made-up bosses: bays light up before a launch, a shut core has a barrier, and a
     // charge marks its lane first.
@@ -1945,6 +2014,10 @@ Z.game = (() => {
         tri(GLOW, p.x + s - 0.1, tail, p.x + s + 0.1, tail, p.x + s, tail - len * 0.55, WHITE, 0.9, 0);
       }
       if (p.shield > 0) ring(GLOW, p.x, p.y, 2.45 * f, 2.58 * f + p.flash * 0.35, 12, t * 0.5, lightColor(p), 0.12 + 0.2 * p.shield / p.maxShield + p.flash * 0.5);
+      if (p.shield > 0) for (let i = 0; i < S.up('shock') * 2; i++) { // sparks run round a live shield
+        const beat = calm ? 0 : Math.floor(t * 12), a = Z.hash(i, beat, 3) * TAU, at = k => { const far = (2.5 + (Z.hash(i, beat, k) - 0.5) * 0.5) * f; return [p.x + Math.cos(a + k * 0.16) * far, p.y + Math.sin(a + k * 0.16) * far]; };
+        for (let k = 0; k < 4; k++) { const [x, y] = at(k), [u, v] = at(k + 1); bar(NORMAL, (x + u) / 2, (y + v) / 2, Math.hypot(u - x, v - y) + 0.05, 0.09, Math.atan2(v - y, u - x), k % 2 ? WHITE : lightColor(p), 0.9); }
+      }
     }
 
     // Bosses that can't be hurt yet wear a visible barrier.

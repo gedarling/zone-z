@@ -89,11 +89,12 @@
     none('2,400 made-up bosses keep the rules', bad); ok('every hull, pod and last attack is used', used.hulls.size === Object.keys(F.HULLS).length && used.kinds.size === Object.keys(F.PODS).length && used.last.size === 4 && used.names.size > 150); }
 
   // ---- Upgrade cards ----
-  { const bad = [], firsts = new Set(); let ran = 0, special = 0;
+  { const bad = [], firsts = new Set(); let ran = 0, special = 0; const powers = { focus: 0, payload: 0 };
     for (let r = 0; r < 400; r++) { const run = E.begin(r * 131 + 7);
-      for (let k = 0; k < 40; k++) { run.bosses = k; const d = E.deal(run), c = d.cards;
+      for (let k = 0; k < 45; k++) { run.bosses = k; const d = E.deal(run), c = d.cards;
         if (JSON.stringify(d) !== JSON.stringify(E.deal(run))) bad.push('not repeatable');
-        if (c[0].id === 'patch') { ran++; break; }
+        if (c.length !== 3) bad.push(`${c.length} cards`);
+        if (c.some(x => Z.STATS.some(s => s.id === x.id))) ran++;
         if (!k) firsts.add(c[0].id);
         if (c.length > 3 || new Set(c.map(x => x.id)).size !== c.length) bad.push('the same card twice');
         if (k < 5 && new Set(c.map(x => x.group)).size !== 3) bad.push('not one from each tree');
@@ -101,19 +102,33 @@
         for (const x of c) {
           if (x.id === 'contract') bad.push('credits are no use here'); if (!x.name || !x.note || /undefined|NaN/.test(x.note)) bad.push(`note of ${x.id}`);
           if (x.id === 'twin' || x.id === 'superBomb') { special++; if (!run.up[x.id === 'twin' ? 'laser' : 'bomb']) bad.push(`${x.id} without its weapon`); continue; }
+          if (x.id === 'patch') { if (k < 15) bad.push('a repair too soon'); continue; }
+          const stat = Z.STATS.find(s => s.id === x.id), extra = Z.EXTRAS.find(s => s.id === x.id), tree = (stat || extra) && Z.TREES.find(t => t.id === (stat || extra).tree);
+          if (extra && !run.up[extra.needs]) bad.push(`${x.id} before ${extra.needs}`);
+          if (stat) { if (x.id in powers) powers[x.id]++; const full = stat.needs ? run.up[stat.needs] === step(stat.needs).costs.length : tree.steps.every(s => (s.options || [s]).some(o => o.id === 'contract' || run.up[o.id] === s.costs.length)) && Z.EXTRAS.every(e => e.tree !== tree.id || !run.up[e.needs] || run.up[e.id] === e.notes.length); if (!full) bad.push(`${x.id} before the rest`); if (x.from !== (run.up[x.id] || 0) || x.level !== x.from + (d.big ? 2 : 1)) bad.push(`levels of ${x.id}`); continue; }
           if (x.from !== (run.up[x.id] || 0) || x.level <= x.from || x.level > x.most || x.level - x.from > (d.big ? 2 : 1)) bad.push(`levels of ${x.id}`);
           if (Z.UPGRADES.some(s => s.options?.some(a => a.id === x.id) && s.options.some(a => a.id !== x.id && run.up[a.id]))) bad.push('both sides of a fork');
           if (x.id === 'bomb' && +x.note.match(/\d+/)[0] !== R.bombRoom(has({ bomb: x.level }), true)) bad.push('bomb bay note'); if (x.id === 'armor' && +x.note.match(/\d+/)[0] !== R.armor(has({ armor: x.level }))) bad.push('armor note'); }
         E.take(run, c[Math.floor(Z.hash(r, k, 3) * c.length)]); } }
-    none('cards keep the rules until they run out', bad); ok('and do run out', ran === 400 && special > 100); ok('any weapon can come first', firsts.size === 7); }
+    none('cards keep the rules for 45 deals', bad); ok(`and never run out: ${ran} deals with a stat card`, ran > 4000 && special > 100); ok('laser and bomb power are both dealt', powers.focus > 200 && powers.payload > 200); none('endless cards are not sold in the hangar', [...Z.EXTRAS, ...Z.STATS].flatMap(x => steps.some(s => s.id === x.id) ? x.id : [])); ok('any weapon can come first', firsts.size === 7); }
+
+  // ---- Endless cards and elites ----
+  { const extra = id => Z.EXTRAS.find(x => x.id === id), at = (id, f) => [0, 1, 2, 3].map(n => round(f(has({ [id]: n }))));
+    same('burning rounds notes', at('flame', up => R.flame(up) * 100).slice(1), extra('flame').notes.map(n => +n.match(/(\d+)%/)[1]));
+    same('explosive warheads get wider and stronger', Z.BLAST.slice(1).map(b => [b.r, b.share]), [[2.5, 0.5], [3.2, 0.75], [4, 1]]);
+    same('live shield notes', at('shock', up => R.shock(up, Z.ENEMIES.hornet, { tough: 2 })), [0, 60, 120, 180]); same('and bosses shrug most of it off', R.shock(has({ shock: 1 }), Z.ENEMIES.anvil, { tough: 2 }), 15); ok('and what a shock costs', extra('shock').notes[0].includes(`${Z.SHOCK.cost} shield`));
+    same('stat cards add up', [0, 1, 10].map(n => [round(R.might(has({ might: n }))), round(R.guard(has({ guard: n })))]), [[1, 1], [1.05, 0.952], [1.5, 0.667]]); same('and say so', Z.STATS.map(s => +s.note(() => 10).match(/(\d+)%/)[1]), [50, 33, 500, 250]); same('laser and bomb power', [0, 1, 4].map(n => [R.focus(has({ focus: n })), R.payload(has({ payload: n }))]), [[1, 1], [1.5, 1.25], [3, 2]]);
+    const bad = [], traits = new Set(); let early = 0, count = [0, 0], groups = 0; for (let r = 0; r < 60; r++) { const run = E.begin(r * 977 + 5); for (let n = 1; n <= 30; n++) { run.sector = n; const L = E.sector(run), elites = L.script.filter(e => e.elite); if (n < Z.ELITE.from) early += elites.length; if (n === 10) count[0] += elites.length; if (n === 30) count[1] += elites.length; for (const e of elites) { traits.add(e.elite); if (!['hornet', 'hammer', 'lancer', 'pinwheel'].includes(e.type)) bad.push(e.type); } } }
+    ok('no elites before sector 10', !early); ok(`more of them later: ${round(count[0] / 60, 10)} a sector at 10, ${round(count[1] / 60, 10)} at 30`, count[0] > 40 && count[1] > count[0] * 1.5); none('only the bigger aircraft', bad); ok('every trait turns up', traits.size === 3); }
 
   // Cards have to keep up with enemies: how long a hornet lasts against a typical set of them.
-  { const dps = (up, boost) => { const u = has(up), m = Z.MISSILE[u('missile')], rate = R.fireRate(u); return R.cannon(u, boost).reduce((s, [, , d]) => s + R.pierced(u, d), 0) * 8 * rate + (u('wing') ? Z.WING[u('wing')].reduce((s, [, d]) => s + 2 * R.pierced(u, d), 0) * 4 * rate : 0) + (m ? m.n * m.dmg / m.every : 0); };
+  { const dps = (up, boost) => { const u = has(up), m = Z.MISSILE[u('missile')], rate = R.fireRate(u); return R.cannon(u, boost).reduce((s, [, , d]) => s + R.pierced(u, d), 0) * 8 * rate * (1 + R.flame(u)) + (u('wing') ? Z.WING[u('wing')].reduce((s, [, d]) => s + 2 * R.pierced(u, d), 0) * 4 * rate * (1 + R.flame(u)) : 0) + (m ? m.n * m.dmg / m.every : 0); }, hit = (up, boost) => dps(up, boost) * R.might(has(up));
     const times = Array.from({ length: 41 }, () => []), one = E.begin(1), tough = times.map((_, n) => n && E.sector(Object.assign(one, { sector: n })).tough);
-    for (let r = 0; r < 400; r++) { const run = E.begin(r * 131 + 7); for (let n = 1; n <= 40; n++) { run.bosses = n - 1; const c = E.deal(run).cards; E.take(run, c[Math.floor(Z.hash(r, n, 3) * c.length)]); times[n].push(75 * tough[n] / dps(run.up, n > 1 ? n + 1 : 1)); } }
+    for (let r = 0; r < 400; r++) { const run = E.begin(r * 131 + 7); for (let n = 1; n <= 40; n++) { run.bosses = n - 1; const c = E.deal(run).cards; E.take(run, c[Math.floor(Z.hash(r, n, 3) * c.length)]); times[n].push(75 * tough[n] / hit(run.up, n > 1 ? n + 1 : 1)); } }
+    { const last = n => { const all = []; for (let r = 0; r < 200; r++) { const run = E.begin(r * 131 + 7); for (let k = 1; k <= n; k++) { run.bosses = k - 1; E.take(run, E.deal(run).cards[0]); } all.push(75 * tough[n] / hit(run.up, n + 1)); } return all.sort((a, b) => a - b)[100]; }, t = [12, 20, 28, 34, 40].map(last); ok(`taking only guns doesn't keep up for ever either, at 12 20 28 34 40: ${t.map(x => x.toFixed(2)).join(' ')}`, t[4] > t[2] * 1.3); }
     const middle = n => times[n].sort((a, b) => a - b)[200];
     const about = [5, 8, 12, 16, 20, 24, 28].map(n => middle(n)); ok(`a hornet lasts about a second from sector 5 to 28: ${about.map(t => t.toFixed(2)).join(' ')}`, about.every(t => t > 0.8 && t < 1.25));
-    ok(`and ever longer once the cards run out: ${middle(34).toFixed(2)} ${middle(40).toFixed(2)}`, middle(34) > 1.15 && middle(40) > middle(34) * 1.15); }
+    ok(`and ever longer once only stat cards are left: ${middle(34).toFixed(2)} ${middle(40).toFixed(2)}`, middle(34) > 1.15 && middle(40) > middle(34) * 1.15); }
 
   // ---- Saves ----
   { const get = new XMLHttpRequest(); get.open('GET', 'js/save.js', false); get.send();

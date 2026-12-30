@@ -106,7 +106,7 @@ Z.ui = (() => {
       };
       return b;
     }));
-    const have = parts.filter(p => run.up[p.id]).map(p => `${p.name} ${run.up[p.id]}`);
+    const have = [...parts, ...Z.EXTRAS, ...Z.STATS].filter(p => run.up[p.id]).map(p => `${p.name} ${run.up[p.id]}`);
     if (run.up.twin) have.push('Twin laser');
     if (run.up.superBomb) have.push('Super bombs');
     $('fitted').textContent = have.length ? `Fitted: ${have.join(', ')}` : '';

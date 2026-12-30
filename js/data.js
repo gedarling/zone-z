@@ -65,6 +65,23 @@ Z.TREES = [
 ];
 Z.UPGRADES = Z.TREES.flatMap(tree => tree.steps);
 
+// ---- Endless cards -----------------------------------------------------------
+// Only dealt in endless mode, never sold in the hangar. Each builds on something from the
+// trees, so it is only dealt once you have what it `needs`.
+Z.EXTRAS = [
+  { id: 'flame', tree: 'offense', needs: 'cannon', name: 'Burning rounds', notes: ['Guns set enemies on fire for 15% extra damage', 'Guns set enemies on fire for 30% extra damage', 'Guns set enemies on fire for 45% extra damage'] },
+  { id: 'blast', tree: 'offense', needs: 'missile', name: 'Explosive warheads', notes: ['Missiles explode, for half damage to everything close by', 'Missiles explode wider, for 75% damage to everything close by', 'Missiles explode widest, for full damage to everything close by'] },
+  { id: 'shock', tree: 'defense', needs: 'shield', name: 'Live shield', notes: ['Shocks enemies that touch your shield. Each shock uses 5 shield', 'Shocks enemies that touch your shield, twice as hard', 'Shocks enemies that touch your shield, three times as hard'] },
+];
+// Dealt for as long as a run lasts, once everything else in the tree is fitted. Those that
+// `need` a weapon only wait for that weapon to reach its last level.
+Z.STATS = [
+  { id: 'might', tree: 'offense', name: 'Firepower', note: up => `Everything you have does ${Math.round((Z.rules.might(up) - 1) * 100)}% more damage in all` },
+  { id: 'guard', tree: 'defense', name: 'Toughness', note: up => `You take ${Math.round((1 - Z.rules.guard(up)) * 100)}% less damage in all` },
+  { id: 'focus', tree: 'offense', needs: 'laser', level: 3, name: 'Laser power', note: up => `The laser does ${Math.round((Z.rules.focus(up) - 1) * 100)}% more damage in all` },
+  { id: 'payload', tree: 'offense', needs: 'bomb', level: 3, name: 'Bomb power', note: up => `Bombs do ${Math.round((Z.rules.payload(up) - 1) * 100)}% more damage in all` },
+];
+
 // ---- Player weapons: [x offset, angle, damage] per round --------------------
 // Shop levels use rows 1-5. In-flight power-ups can push it up to row 8.
 Z.CANNON = [
@@ -85,6 +102,11 @@ Z.MISSILE = [null, { n: 2, every: 1.6, dmg: 18 }, { n: 2, every: 1.05, dmg: 22 }
 // Big laser. recharge: seconds from one shot to the next, by level. dps: damage per second.
 // twin: how far each beam of the twin laser is from the middle.
 Z.LASER = { recharge: [0, 20, 15, 10], charge: 0.3, burn: 1.2, width: 2.2, dps: 260, twin: 1.75 };
+// Explosive warheads, by level: how far the blast reaches, and its share of the missile's damage.
+Z.BLAST = [null, { r: 2.5, share: 0.5 }, { r: 3.2, share: 0.75 }, { r: 4, share: 1 }];
+// Live shield. every: seconds between shocks to the same enemy. cost: shield used by each.
+// boss: the share of the damage that bosses and their parts take.
+Z.SHOCK = { damage: [0, 30, 60, 90], every: 0.3, cost: 5, reach: 2.5, boss: 0.25 };
 // Bomb damage to bosses and to everything else. Super bombs also burn off bullets for a while.
 // They do less in endless, where you can have them for the whole run.
 Z.BOMB = { boss: 220, rest: 130, superBoss: 800, superRest: 400, endlessBoss: 550, endlessRest: 300, burn: 2 };
@@ -145,6 +167,13 @@ Z.ENEMIES = {
   citadel: { hp: 12000, r: 2, value: 5000, boss: 'Citadel', guns: 'citadelGun', floors: [1, 0.72, 0.38, 0] },
   citadelGun: { hp: 500, r: 1.6, value: 250, drop: 0.3, sea: true, part: true },
 };
+
+// Elites: some of the bigger aircraft in endless, from this sector on. They have more health,
+// and always drop a power-up. Each has one trait:
+//   double  fires everything twice
+//   escort  can't be hurt until the wasps circling it are gone
+//   last    leaves a charge behind, which bursts into a ring of bullets
+Z.ELITE = { from: 10, health: 2, traits: ['double', 'last', 'escort'], wasps: 4, fuse: 1, ring: 16 };
 
 // ---- Zone-building helpers -------------------------------------------------
 // Y is distance along the zone. x runs from -12 to 12 and is stretched to fit wider
