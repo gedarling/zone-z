@@ -51,6 +51,8 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 | `js/sound.js` | Synthesized effects, instruments and the music player |
 | `js/music.js` | The score: a theme for each zone and one for the hangar |
 
+Tests are in `tests/`, with their own [README](tests/README.md).
+
 ### Adding a zone
 
 Add an entry to `Z.LEVELS` in `js/data.js`:

@@ -35,10 +35,11 @@ A browser shooter in plain HTML, CSS and JavaScript with WebGL. `README.md` cove
 
 ## Checking changes
 
-There are no tests in the repository. Before calling a change done:
+`tests/README.md` explains the test scripts, which need Windows with Chrome or Edge. Before calling a change done:
 
-- Run it in a browser and look for console errors.
-- Look at it on a wide desktop window, a phone held upright (390 x 844) and a phone held sideways (844 x 390).
+- Run `tests\all.ps1`, and add checks for new behavior.
+- If the regular zones shouldn't have changed, run `tests\compare.ps1` against the last commit. After changing endless balance, run `tests\balance.ps1` before and after.
+- Take pictures with `tests\page.ps1 -Picture` and look at them, on a wide desktop window, a phone held upright (390 x 844) and a phone held sideways (844 x 390).
 - Try mouse or touch as well as the keyboard, and reduced motion if you added animation.
 - After changing something shared, such as damage, movement or spawning, check the regular zones as well as endless mode.
 - Say plainly what was not tested, such as real phones or how it feels to play.

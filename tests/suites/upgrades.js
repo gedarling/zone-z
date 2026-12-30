@@ -1,0 +1,32 @@
+// The upgrade trees, and the oldest saves. seed=1 tests a converted save.
+(() => { const o = [], pre = document.createElement('pre'); pre.id = 'out'; pre.style.display = 'none'; document.body.append(pre);
+addEventListener('error', e => { o.push('ERROR ' + e.message + e.lineno); pre.textContent = o.join('\n'); });
+const $ = i => document.getElementById(i), ok = (n, v) => o.push((v ? 'PASS ' : 'FAIL ') + n), raw = () => JSON.parse(localStorage.getItem('zone-z-save'));
+if (location.search.includes('seed=1') && !sessionStorage.s) { sessionStorage.s = 1; localStorage.setItem('zone-z-save', JSON.stringify({ credits: 100, unlocked: 2, upgrades: { cannon: 2, wing: 1, missile: 2, armor: 3, shield: 1, engine: 2, bomb: 1, magnet: 2 }, earned: { '0clear': true }, sound: false, autofire: true })); location.reload(); return; }
+const d = Z.save.data, part = id => { document.querySelector(`[data-id=${id}]`).click(); return $('buy'); }, off = () => $('buy').getAttribute('aria-disabled') === 'true';
+if (location.search.includes('seed=1')) {
+  const L = Z.save.loadout(); ok('old save: keeps missile drones 2, drops gun drones, refunds 1800: ' + JSON.stringify(L) + d.credits, L.missile === 2 && L.wing === undefined && d.credits === 1900 && L.shield === 1 && L.armor === 3 && L.magnet === 2 && L.bomb === 1 && d.unlocked === 2 && d.effects === false && d.music === false && d.sound === undefined);
+  $('play').click(); part('shield'); ok('owned shield can be used and bought though the fork above is empty', $('buy').textContent.includes('2,100') && $('detail-level').textContent === 'Level 1 of 4');
+  d.credits = 9999; part('shield').click(); ok('converted save is written once', raw().version === 6 && raw().credits === 7899 && raw().upgrades.shield === 2);
+  pre.textContent = o.join('\n'); return; }
+d.credits = 10000; $('play').click();
+part('rapid'); ok('locked until the step above', off() && $('buy').textContent === 'Needs Main cannon'); $('buy').click(); ok('locked cannot be bought', d.credits === 10000);
+part('cannon').click(); ok('buy', d.credits === 8800 && raw().upgrades.cannon === 1 && document.activeElement === $('buy'));
+part('missile'); ok('two steps down still locked: ' + $('buy').textContent, off());
+part('pierce').click(); ok('buying a side of a fork picks it', d.credits === 7800 && Z.save.loadout().pierce === 1 && Z.save.loadout().rapid === undefined);
+part('rapid'); ok('other side offers a swap', $('buy').textContent === 'Swap to this'); $('buy').click(); ok('swap is free and keeps the level', d.credits === 7800 && Z.save.loadout().rapid === 1 && raw().picks.rounds === 'rapid');
+$('buy').click(); ok('next level goes on after a swap', d.upgrades.rounds === 2 && d.credits === 5600);
+d.credits = 10; part('cannon'); ok('cannot afford', off()); $('buy').click(); ok('no debt', d.credits === 10);
+d.credits = 1e6; for (let n = 0; n < 40; n++) for (const u of Z.UPGRADES) { const b = part(u.options ? u.options[0].id : u.id); if (!off()) b.click(); }
+ok('everything can be filled', Z.UPGRADES.every(u => d.upgrades[u.id] === u.costs.length)); o.push('  all upgrades cost ' + (1e6 - d.credits));
+// effects
+const none = { banner() {}, toast() {}, hint() {}, end() {} }, idle = { x: 0, y: 0, fire: false, slow: false, drag: null }, G = Z.game;
+const fly = kit => { G.start(0, kit, none); const S = G.state; S.queue = []; S.terrain.hit = () => null; for (let i = 0; i < 200; i++) G.update(1 / 60, idle); return S; };
+const foe = (S, type, x, y, hp) => { const e = { type, info: Z.ENEMIES[type], x, x0: x, y, r: 1, hp, maxHp: hp, yaw: 0, roll: 0, t: 0, flash: 0, scale: 1, clock: {}, seed: 1, vx: 0, vy: 0 }; S.enemies.push(e); return e; };
+const shots = kit => { const S = fly(kit); let n = 0, last = new Set(); for (let i = 0; i < 600; i++) { G.update(1 / 60, { ...idle, fire: true }); for (const b of S.rounds) if (!last.has(b)) { last.add(b); n++; } } return n; };
+const a = shots({}), b = shots({ rapid: 3 }); ok(`rapid feed: ${a} to ${b} rounds in 10s`, Math.abs(b / a - 1.3) < .03);
+for (const [k, want] of [[0, 1], [1, 2], [2, 3], [3, 4]]) { const S = fly({ pierce: k }), list = [0, 1, 2, 3, 4, 5].map(i => foe(S, 'transport', 0, 12 + i * 0.01, 1000)); S.rounds = []; G.state.enemies = list; const p = S.player; p.x = 0; p.y = 0; let one = 0; for (let i = 0; i < 40 && !S.rounds.length; i++) { p.x = 0; G.update(1 / 60, { ...idle, fire: true }); } S.rounds.length = 1; for (let i = 0; i < 60; i++) G.update(1 / 60, idle); const hit = list.filter(e => e.hp < 1000).length, dmg = Math.max(...list.map(e => 1000 - e.hp)); ok(`pierce ${k}: one round hit ${hit} targets for ${dmg.toFixed(2)}`, hit === want && Math.abs(dmg - 3 * (1 + .05 * k)) < .01); }
+for (const [k, want] of [[0, 30], [2, 16.5], [3, 12]]) { const S = fly({ plating: k }), p = S.player, was = p.shield + p.armor; p.safe = 0; S.terrain.hit = () => ({ nx: 1, ny: 0, depth: .1 }); G.update(1 / 61, idle); ok(`plating ${k}: rock costs ${(was - p.shield - p.armor).toFixed(1)}`, Math.abs(was - p.shield - p.armor - want) < .2); }
+for (const [kit, armor, cr] of [[{}, 50, 40], [{ repair: 3 }, 51.5, 40], [{ contract: 3 }, 50, 52]]) { const S = fly(kit); S.player.armor = 50; S.credits = 0; const e = foe(S, 'dart', 5, 5, 1); S.rounds = [{ x: 5, y: 5, vx: 0, vy: 0, a: 0, dmg: 9, low: false }]; G.update(1 / 60, idle); ok(`kill with ${JSON.stringify(kit)}: armor ${S.player.armor}, credits ${S.credits}`, S.player.armor === armor && S.credits === cr); }
+for (const [k, want] of [[0, .37], [3, .4225]]) { const S = fly({ beacon: k }); foe(S, 'dart', 5, 5, 1); S.rounds = [{ x: 5, y: 5, vx: 0, vy: 0, a: 0, dmg: 9, low: false }]; G.update(1 / 60, idle); ok(`beacon ${k}: luck ${S.luck.toFixed(4)}`, Math.abs(S.luck - want) < 1e-6); }
+pre.textContent = o.join('\n'); })();

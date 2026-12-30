@@ -1,0 +1,35 @@
+# Tests
+
+PowerShell scripts for Windows that open the game in headless Chrome or Edge, play it at high speed and check what happens. There is nothing to install. If the browser isn't found, set `ZONEZ_BROWSER` to its path.
+
+If Windows refuses to run the scripts, start them with `powershell -ExecutionPolicy Bypass -File tests\all.ps1`.
+
+| Command | What it does | Time |
+|---|---|---|
+| `tests\all.ps1` | Every check. Exits with 1 if any fail. | 2 min |
+| `tests\all.ps1 -Only endless` | Only the checks whose name matches. Add `-Full` to see every line. | |
+| `tests\balance.ps1` | Flies 24 endless runs with a simulated pilot, and shows how far they got and how long each boss took. `-N` sets the runs of each kind. | 2 min |
+| `tests\compare.ps1 <commit>` | Checks that the regular zones play exactly as they did at that commit. Use it when a change shouldn't affect them. | 30 s |
+| `tests\page.ps1 -Picture ...` | Saves a picture of the game and prints where it is. | 5 s |
+
+The simulated pilot reacts quickly but doesn't plan, so use its results to compare versions, not to judge how hard the game is for a person.
+
+## Pictures
+
+Add `-Phone` for a phone held upright, or `-W 844 -H 390` for one held sideways. Use a different `-Name` for each picture.
+
+```powershell
+tests\page.ps1 play "zone=2&to=200" -Picture                         # zone 3 (they count from 0), 200 units in
+tests\page.ps1 play "zone=5&boss=6&hp=0.4&up=0.6" -Picture           # its boss after 6 s, at 40% health, with 60% of upgrades
+tests\page.ps1 play "screen=hangar&up=1" -Picture                    # title, hangar, mission, paused or result
+tests\page.ps1 play "open=1&zone=7&screen=cards&nth=6" -Picture      # endless cards after the 6th boss
+tests\page.ps1 play "open=1&zone=7&hull=ring&theme=jungle&n=7&pods=6&ct=4" -Picture   # a made-up boss for sector 7
+```
+
+## Files
+
+- `suites/` holds the checks, a file for each part of the game. Each starts with a note on what it covers and its settings. They are dense, having started as throwaway scripts.
+- `shared.js` is loaded before each of them.
+- `page.ps1` opens one page with one suite, and `many.ps1` runs several at once.
+
+A suite writes lines starting with `PASS` or `FAIL` into an element with the id `out`. To add one, put it in `suites/` and list it in `all.ps1`.
