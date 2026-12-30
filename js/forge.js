@@ -10,9 +10,10 @@ Z.forge = (() => {
 
   // pairs and centre: where pods can go. core: the part that opens up. y: how high up the
   // screen it holds. half: half its width. move: how it gets about, see STEER in game.js.
+  // Each also has a big attack of its own, see SIGNATURE there.
   const HULLS = {
     bomber: {
-      pairs: [[3.6, 0.3], [6.4, -0.8]], centre: [0, 3.7], core: [0, -0.6], y: 9.5, half: 7.6, move: 'drift',
+      pairs: [[3.6, 0.3], [6.4, -0.8]], centre: [0, 3.7], core: [0, -0.6], y: 9.5, half: 7.6, move: 'patrol',
       circles: [[0, 3, 1.4], [0, 0, 1.7], [0, -3, 1.4], ...both(3.5, 0.2, 1.5), ...both(6.3, -0.9, 1.2)],
       build: (b, c) => b
         .wings([[1, 2.4], [7.7, -0.2], [7.7, -2.0], [1, -2.0]], 0, 0.6, c.main, { side: c.dark, inset: 0.92 })
@@ -21,7 +22,7 @@ Z.forge = (() => {
         .spine([[5.4, 0.3, 0.3], [3.8, 1.3, 1.1], [-2.8, 1.3, 1.1], [-5.2, 0.4, 0.5]], c.light, 0, 0.2, c.main),
     },
     wing: {
-      pairs: [[3.2, 0.2], [5.8, -1.2], [8.2, -2.7]], centre: [0, 2.7], core: [0, -0.4], y: 10, half: 9.2, move: 'drift',
+      pairs: [[3.2, 0.2], [5.8, -1.2], [8.2, -2.7]], centre: [0, 2.7], core: [0, -0.4], y: 10, half: 9.2, move: 'weave',
       circles: [[0, 1.6, 1.5], [0, -0.7, 1.6], ...both(3, 0, 1.5), ...both(5.7, -1.3, 1.4), ...both(8.1, -2.7, 1.1)],
       build: (b, c) => b
         .wings([[0, 3.8], [3.2, 1.9], [9.3, -2.0], [8.9, -3.9], [5, -2.6], [2.2, -1.8], [0, -2.6]], 0, 0.7, c.main, { side: c.dark, inset: 0.93 })
@@ -30,7 +31,7 @@ Z.forge = (() => {
         .spine([[3.6, 0.1, 0.4], [1.8, 1.2, 1.0], [-1.6, 1.2, 1.0], [-2.7, 0.3, 0.4]], c.light, 0, 0.3, c.main),
     },
     twin: {
-      pairs: [[4, 2.7], [4, -2.1], [7.1, -1.1]], centre: [0, 2.1], core: [0, -0.6], y: 9.5, half: 7.8, move: 'strafe',
+      pairs: [[4, 2.7], [4, -2.1], [7.1, -1.1]], centre: [0, 2.1], core: [0, -0.6], y: 9.5, half: 7.8, move: 'dart',
       circles: [[0, 0, 1.6], ...both(4, 3, 1.4), ...both(4, 0, 1.5), ...both(4, -3, 1.4), ...both(7, -1.1, 1)],
       build: (b, c) => {
         b.wings([[0, 1.5], [4, 1.0], [4, -1.3], [0, -1.7]], 0, 0.5, STEEL, { side: DARK, inset: 0.95 })
@@ -42,7 +43,7 @@ Z.forge = (() => {
       },
     },
     ring: {
-      pairs: [[5.1, 0], [3.6, 3.6], [3.6, -3.6]], centre: [0, 5.1], core: [0, 0], y: 8.8, half: 6.2, move: 'circle',
+      pairs: [[5.1, 0], [3.6, 3.6], [3.6, -3.6]], centre: [0, 5.1], core: [0, 0], y: 8.8, half: 6.2, move: 'roll',
       circles: [[0, 0, 2.1], [0, 5.1, 1.2], [0, -5.1, 1.2], ...both(5.1, 0, 1.2), ...both(3.6, 3.6, 1.2), ...both(3.6, -3.6, 1.2), ...both(3.2, 0, 0.7)],
       build: (b, c) => {
         const at = (k, r) => { const a = (k + 0.5) / 8 * Math.PI * 2; return [Math.cos(a) * r, Math.sin(a) * r]; };

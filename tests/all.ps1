@@ -10,6 +10,7 @@ $list = @(
   'endless part=flow', 'endless part=cards', 'endless part=elites', 'endless part=mounts', 'endless part=place', 'sound part=misc')
 $list += 0..5 | ForEach-Object { "citadel part=$_" }
 $list += 0..7 | ForEach-Object { "sound part=$_" }
+$list += foreach ($w in 12, 17, 22) { "endless part=hulls&w=$w" }
 $list += foreach ($w in 12, 22) { foreach ($from in 1, 7, 13, 19) { "endless part=gen&w=$w&from=$from" } }
 $pages = @($list | Where-Object { $_ -match $Only } | ForEach-Object { $suite, $query = $_ -split ' ', 2; @{ Suite = $suite; Query = "$query"; Name = $_ -replace '[^\w]+', '-' } })
 if (-not $pages) { "Nothing matches $Only"; exit 1 }

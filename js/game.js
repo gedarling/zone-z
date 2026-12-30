@@ -1056,18 +1056,21 @@ Z.game = (() => {
     S.enemies = [];
     const boss = spawn('forged', 0, view.top + 10, {
       plan, hull, circles: hull.circles, hp: plan.hp, info: { ...Z.ENEMIES.forged, boss: plan.name },
-      locked: true, open: false, smoke: [], turn: -1, wait: 1, lunge: null, goal: 0,
+      locked: true, open: false, smoke: [], turn: -1, wait: 1, lunge: null, big: null, goal: 0, spin: 0,
     });
     S.enemies = [];
-    for (const p of plan.pods) spawn('pod', 0, 40, { ...p, parent: boss, locked: true, on: null, yaw: 0, yaw2: Math.PI });
+    for (const p of plan.pods) spawn('pod', 0, 40, { ...p, home: p.at, parent: boss, locked: true, on: null, yaw: 0, yaw2: Math.PI });
     seat(boss);
     S.enemies.push(boss, ...others);
     return boss;
   }
   const podsOf = boss => S.enemies.filter(e => e.type === 'pod' && e.parent === boss && !e.gone);
+  // Where a spot on the hull is once the hull has turned. Only the ring turns.
+  const spun = ({ spin }, [x, y]) => spin ? [x * Math.cos(spin) - y * Math.sin(spin), x * Math.sin(spin) + y * Math.cos(spin)] : [x, y];
   // Keep the pods on their mounts, and those that turn pointing at you.
   function seat(boss) {
     for (const p of podsOf(boss)) {
+      p.at = spun(boss, p.home);
       p.x = boss.x - p.at[0];
       p.y = boss.y - p.at[1];
       if (!Z.forge.PODS[p.kind].still && !S.beams.some(b => b.e === p)) p.yaw2 = aim(p) - Math.PI / 2;
@@ -1077,20 +1080,42 @@ Z.game = (() => {
     e.x += clamp((x - e.x) * Math.min(1, dt * 2.5), -top * dt, top * dt);
     e.y += clamp((y - e.y) * Math.min(1, dt * 2.5), -top * dt, top * dt);
   };
+  const span = e => FW - e.hull.half + 0.5; // as far to the side as a hull can go
+  function wheel(e, turn) {
+    e.spin += turn;
+    e.yaw = Math.PI + e.spin;
+    e.circles = e.hull.circles.map(([x, y, r]) => [...spun(e, [x, y]), r]);
+  }
   // How each hull gets about. `room` is how far it can go to either side.
   const LUNGE = { warn: 1, down: 0.4, back: 1.6, reach: 14 };
   const STEER = {
-    drift(e, dt, room) { glide(e, Math.sin(e.fight * 0.5) * room, e.hull.y + Math.sin(e.fight * 0.9) * 0.6, dt, 8); },
-    circle(e, dt, room) { glide(e, Math.sin(e.fight * 0.6) * room, e.hull.y + Math.cos(e.fight * 0.6) * 1.6, dt, 8); },
-    strafe(e, dt, room) {
-      if (every(e, 'shift', 3, dt, 1.5)) e.goal = e.goal ? 0 : S.player.x < e.x ? -room : room;
-      glide(e, e.goal, e.hull.y, dt, 12);
+    // Slow passes from one side of the field to the other.
+    patrol(e, dt) {
+      const far = span(e);
+      e.goal ||= S.player.x < e.x ? -far : far;
+      if (Math.abs(e.x - e.goal) < 0.7) e.goal = -e.goal;
+      glide(e, e.goal, e.hull.y + Math.sin(e.fight * 0.9) * 0.4, dt, 4.5);
+    },
+    // Quick, banking figures of eight.
+    weave(e, dt, room) {
+      glide(e, Math.sin(e.fight * 0.8) * room, e.hull.y - 0.6 + Math.sin(e.fight * 1.6) * 2, dt, 13);
+      e.roll = Math.cos(e.fight * 0.8) * 0.08;
+    },
+    // Darts to one of three spots, stops, and darts on.
+    dart(e, dt, room) {
+      if (every(e, 'shift', 1.9, dt, 1)) e.goal = [-room, 0, room].filter(x => Math.abs(x - e.goal) > 0.1).sort((a, b) => Math.abs(a - S.player.x) - Math.abs(b - S.player.x))[0];
+      glide(e, e.goal, e.hull.y, dt, 20);
+    },
+    // Turns like a wheel, bringing each pod round to the front.
+    roll(e, dt, room) {
+      glide(e, Math.sin(e.fight * 0.6) * room, e.hull.y + Math.cos(e.fight * 0.6) * 1.2, dt, 8);
+      if (!S.beams.some(b => b.e.parent === e)) wheel(e, dt * 0.5);
     },
     // Follows you about, then marks a lane and charges down it.
     charge(e, dt, room) {
       if (e.lunge === null) {
         glide(e, clamp(S.player.x, -room, room), e.hull.y, dt, 6.5);
-        if (every(e, 'lunge', 7, dt, 4.5)) { e.lunge = 0; sfx('charge'); }
+        if (every(e, 'lunge', e.open ? 5.5 : 7, dt, 4.5)) { e.lunge = 0; sfx('charge'); }
         return;
       }
       const t = (e.lunge += dt) - LUNGE.warn, k = t < LUNGE.down ? t / LUNGE.down : 1 - (t - LUNGE.down) / LUNGE.back;
@@ -1102,13 +1127,103 @@ Z.game = (() => {
   // Pods fire in turns, a group at a time, so more of them means more variety and not
   // just more bullets. The core opens when half are gone, and fights on beside the rest.
   const TURN = 2.7;
+  // The big attack of each hull, apart from the gunship's charge above. begin() marks it, then
+  // run() gets the time since, and returns true when it is over. All other guns wait.
+  // There must always be a way to dodge one from anywhere, at any width: the tests check that.
+  const SIGNATURE = {
+    // Carpet bombing: rows of blasts across the field, set off in order as it flies along. One gap.
+    bomber: {
+      warn: 1.2, fall: 0.45,
+      begin(e) {
+        const p = S.player, side = e.x < 0 ? -1 : 1, last = this.pass = 1.6 + (WIDE - 1) * 0.9; // starts from the side it is nearer to
+        const gap = clamp(p.x + (Math.random() < 0.5 ? -1 : 1) * rand(4, 8), 5 - FW, FW - 5), mid = clamp(p.y, -10, 0), n = Math.ceil(FW / 2);
+        e.from = side;
+        for (let i = 0; i <= n; i++) {
+          const x = -FW + i / n * FW * 2, along = side < 0 ? i / n : 1 - i / n;
+          if (Math.abs(x - gap) < 4.4) continue;
+          for (const y of [-4.4, 0, 4.4]) S.shells.push({ x0: side * span(e) * (1 - 2 * along), y0: e.hull.y - 2, x, y: mid + y, t: 0, life: this.warn + along * last + this.fall, fall: this.fall, blast: 2.6 });
+        }
+      },
+      run(e, dt, t) {
+        const k = clamp((t - this.warn) / this.pass, 0, 1);
+        glide(e, e.from * span(e) * (1 - 2 * k), e.hull.y, dt, t < this.warn ? 16 : 40);
+        return t > this.warn + this.pass + this.fall;
+      },
+    },
+    // Swoop: down one side, across, and up the other. On a narrow field there is no room beside
+    // it, so there it stays high enough to pass over you.
+    wing: {
+      warn: 1.2, dive: 2.1,
+      begin(e) {
+        const low = FW < 18 ? -1 : clamp(S.player.y, -9, -4);
+        e.path = { side: e.x < 0 ? -1 : 1, far: span(e), top: e.hull.y, drop: e.hull.y - low };
+      },
+      run(e, dt, t) {
+        const [x, y] = swoop(e.path, clamp((t - this.warn) / this.dive, 0, 1));
+        if (t < this.warn) glide(e, x, y, dt, 18);
+        else {
+          e.x += (x - e.x) * Math.min(1, dt * 14);
+          e.y += (y - e.y) * Math.min(1, dt * 14);
+          e.roll = Math.cos((t - this.warn) / this.dive * Math.PI) * 0.1;
+          if (e.y > 1 && every(e, 'shed', 0.24, dt, 0)) for (const s of [-1, 1]) shoot(e.x + s * 6, e.y - 1, DOWN, 8);
+        }
+        return t > this.warn + this.dive;
+      },
+    },
+    // Pincer: a beam down from each body with a lane between them, then it slides to one side.
+    twin: {
+      warn: 1.1, burn: 2.6,
+      begin(e) {
+        e.to = e.x > 0 ? -span(e) : span(e);
+        e.pace = clamp((e.to - e.x) / this.burn, -4.5, 4.5);
+        for (const s of [-1, 1]) beam(e, s * 4, -5.4, DOWN, { warn: this.warn, life: this.burn, width: 1.3 });
+      },
+      run(e, dt, t) {
+        if (t < this.warn) return false;
+        e.x += e.pace * dt;
+        if (every(e, 'lane', 0.75, dt, 0.4)) shoot(e.x, e.y - 2.5, clamp(aim(e), DOWN - 0.2, DOWN + 0.2), 9);
+        e.goal = e.x;
+        return t > this.warn + this.burn;
+      },
+    },
+    // Pinwheel: spins up in the middle, then sends out a wall of bullets with two gaps in it,
+    // which swing from side to side, opposite ways.
+    ring: {
+      warn: 1.3, burst: 3,
+      begin(e) {
+        const p = S.player, most = Math.min(0.5, Math.atan((FW - 4) / 20));
+        e.gap = { at: clamp(Math.atan2(p.x, e.hull.y - p.y), -most, most), most, way: p.x < 0 ? 1 : -1 };
+      },
+      run(e, dt, t) {
+        const g = e.gap;
+        glide(e, 0, e.hull.y, dt, 14);
+        wheel(e, dt * (0.5 + 4.5 * Math.min(1, t / this.warn)) * Math.min(1, (this.warn + this.burst + 0.4 - t) * 2 + 0.1));
+        if (t < this.warn || t > this.warn + this.burst) return t > this.warn + this.burst + 0.4;
+        g.at += g.way * 0.3 * dt;
+        if (Math.abs(g.at) > g.most) { g.at = Math.sign(g.at) * g.most; g.way = -g.way; }
+        if (every(e, 'wall', 0.27, dt, 0)) {
+          g.odd = !g.odd;
+          for (let a = -1.52 + (g.odd ? 0.08 : 0); a <= 1.52; a += 0.16) if (Math.abs(a - g.at) > 0.2 && Math.abs(a + g.at) > 0.2) shoot(e.x, e.y, DOWN + a, 8);
+          sfx('shot');
+        }
+        return false;
+      },
+    },
+  };
+  // A point on the wing's way down and round, k from 0 to 1.
+  const swoop = ({ side, far, top, drop }, k) => [side * far * Math.cos(k * Math.PI), top - drop * Math.sin(k * Math.PI)];
   function command(e, dt) {
     if (!bossEntry(e, dt, e.hull.y)) { seat(e); return; }
-    STEER[e.hull.move](e, dt, Math.max(1.5, Math.min(FW - e.hull.half + 0.5, 5 * WIDE)));
+    const sign = SIGNATURE[e.plan.hull];
+    if (e.big === null) {
+      STEER[e.hull.move](e, dt, Math.max(1.5, Math.min(span(e), 5 * WIDE)));
+      if (sign && every(e, 'big', e.open ? 3.8 : 5, dt, 4)) e.due = true;
+      if (e.due && !S.beams.some(b => b.e.parent === e || b.e === e)) { e.due = false; e.big = 0; sign.begin(e); sfx('charge'); }
+    } else if (sign.run(e, dt, e.big += dt)) { e.big = null; e.roll = 0; }
     seat(e);
     const pods = podsOf(e), groups = [...new Set(pods.map(p => p.group))];
     for (const p of pods) p.locked = false;
-    for (const [mx, my] of e.smoke) if (Math.random() < dt * 12) spark(e.x - mx, e.y - my, 1, Math.random() < 0.6 ? INK : FIRE, 3, 0.45, 0.8);
+    for (const spot of e.smoke) if (Math.random() < dt * 12) spark(e.x - spun(e, spot)[0], e.y - spun(e, spot)[1], 1, Math.random() < 0.6 ? INK : FIRE, 3, 0.45, 0.8);
     e.locked = !e.open;
     if (!e.open && pods.length <= e.plan.opens) {
       e.open = true;
@@ -1117,7 +1232,7 @@ Z.game = (() => {
       explode(e.x - e.hull.core[0], e.y - e.hull.core[1], 3);
       e.clock.last = 1.5;
     }
-    if (e.lunge !== null) { for (const p of pods) p.on = null; e.wait = 0.4; return; } // holds fire while it charges
+    if (e.lunge !== null || e.big !== null) { for (const p of pods) { p.on = null; p.lit = 0; } e.wait = 0.4; return; } // all other guns wait
     if ((e.wait -= dt) <= 0) {
       e.wait = TURN;
       e.turn++;
@@ -1137,7 +1252,7 @@ Z.game = (() => {
       e.flash = 0.6;
       sfx('missile');
     },
-    mortar(e, dt) { if (every(e, 'salvo', 9, dt, 0.4)) { salvo(e.x, e.y, e.at[0] ? 2 : 3); e.flash = 0.6; } },
+    mortar(e, dt) { if (every(e, 'salvo', 9, dt, 0.4)) { salvo(e.x, e.y, e.home[0] ? 2 : 3); e.flash = 0.6; } },
     bay(e, dt) {
       if (e.on < 0.8) { e.lit = e.on / 0.8; return; }
       e.lit = 0;
@@ -1456,7 +1571,7 @@ Z.game = (() => {
       if (S.targets === S.level.target.need) S.hooks.banner('Objective complete', S.level.target.label);
     }
     if (e.type === 'citadelGun') { e.parent.smoke.push([GUN_X[e.slot], -CITADEL.R]); S.shake = Math.max(S.shake, 0.8); }
-    if (e.type === 'pod') { e.parent.smoke.push(e.at); S.shake = Math.max(S.shake, 0.7); }
+    if (e.type === 'pod') { e.parent.smoke.push(e.home); S.shake = Math.max(S.shake, 0.7); }
     if (e.type === 'gunmount') { e.parent.smoke.push(MOUNTS[e.slot]); S.shake = Math.max(S.shake, 0.8); }
     explode(e.x, e.y, clamp(info.r * 1.1, 0.7, 3));
     for (let i = 0; i < (e.launched ? 0 : info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
@@ -1910,6 +2025,20 @@ Z.game = (() => {
       const [cx, cy] = e.hull.core;
       if (!e.open) ring(NORMAL, e.x - cx, e.y - cy, 1.85, 2.05, 8, -t, WHITE, 0.55 + 0.25 * Math.sin(t * 5));
       else ngon(GLOW, e.x - cx, e.y - cy, 2 + 0.3 * Math.sin(t * 9), 10, t, HOT, 0.4);
+      if (e.big !== null && e.big < SIGNATURE[e.plan.hull].warn) {
+        const k = 0.45 + 0.3 * Math.sin(t * 22);
+        if (e.plan.hull === 'wing') { // the way it will swoop, with its full width marked along it
+          for (let i = 0, n = 26; i < n; i++) { const [x, y] = swoop(e.path, i / n), [u, v] = swoop(e.path, (i + 1) / n); bar(NORMAL, (x + u) / 2, (y + v) / 2, Math.hypot(u - x, v - y) + 0.1, 0.2, Math.atan2(v - y, u - x), HOT, 0.8); }
+          for (let i = 0; i <= 6; i++) {
+            const [x, y] = swoop(e.path, i / 6);
+            for (const s of [-1, 1]) { tri(NORMAL, x, y - 3.2, x + s * 9.2, y + 2.2, x, y + 1.4, HOT, 0.13); bar(NORMAL, x + s * 4.6, y - 0.5, 10.7, 0.22, s * 0.53, HOT, k); }
+          }
+        }
+        if (e.plan.hull === 'ring') for (const g of [e.gap.at, -e.gap.at]) for (const s of [-1, 1]) { // where the gaps will be
+          const a = DOWN + g + s * 0.17, from = 6.8, len = 14;
+          bar(NORMAL, e.x + Math.cos(a) * (from + len / 2), e.y + Math.sin(a) * (from + len / 2), len, 0.16, a, WHITE, k);
+        }
+      }
       if (e.lunge !== null && e.lunge < LUNGE.warn) {
         const k = 0.35 + 0.3 * Math.sin(t * 22), from = e.y - 7, len = from - view.bottom;
         for (const s of [-1, 1]) bar(NORMAL, e.x + s * 4.4, from - len / 2, len, 0.16, Math.PI / 2, HOT, 0.5 + k * 0.5);
@@ -2059,7 +2188,9 @@ Z.game = (() => {
         ring(NORMAL, s.x, s.y, s.blast - 0.2, s.blast + 0.08, 18, 0, INK, 0.7);
         ring(NORMAL, s.x, s.y, s.blast - 0.13, s.blast, 18, 0, FIRE);
         ring(NORMAL, s.x, s.y, s.blast * (1 - k), s.blast * (1 - k) + 0.18, 18, 0, WHITE, 0.9);
-        const x = s.x0 + (s.x - s.x0) * k, y = s.y0 + (s.y - s.y0) * k, r = 0.4 + Math.sin(k * Math.PI) * 0.45;
+        const d = s.fall ? clamp((s.t - s.life) / s.fall + 1, 0, 1) : k; // some are only let go near the end
+        if (!d) continue;
+        const x = s.x0 + (s.x - s.x0) * d, y = s.y0 + (s.y - s.y0) * d, r = 0.4 + Math.sin(d * Math.PI) * 0.45;
         ngon(NORMAL, x, y, r + 0.15, 4, t * 7, INK);
         ngon(NORMAL, x, y, r, 4, t * 7, FIRE);
         continue;
