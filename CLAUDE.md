@@ -18,7 +18,7 @@ A browser shooter in plain HTML, CSS and JavaScript with WebGL. `README.md` cove
 ## Design decisions to keep
 
 - **Look:** flat-shaded facets and a tiled, geometric ground in the style of Marble Madness. Enemies and bullets must stand out from the terrain in every theme.
-- **Solid ground:** only the light gray blocks with a bright rim are solid. Everything else is below the plane. Rock deals heavy damage and bounces you back. There must always be a clear route.
+- **Solid ground:** only the light gray blocks with a bright rim are solid. Everything else is below the plane. Rock deals heavy damage and bounces you back. There must always be a clear route, and nothing straight ahead at the start of a level.
 - **High and low flight:** flying low is for hitting ground targets, not for dodging. Enemy bullets hit at both heights.
 - **Fair attacks:** beams, flak and charges show a warning first, and always leave a way out.
 - **Losing:** being shot down sends you to the hangar with your credits.

@@ -107,8 +107,12 @@ Z.makeTerrain = level => {
   const offshore = j => !!theme.harbor && mid(j) > level.length - 14; // the boss is a ship, and needs open sea
   const road = (i, j) => theme.city ? lane(i) || street(j) : !!theme.road && wrap(j, theme.road) === 5 && !offshore(j);
 
+  // The plane starts in the middle, so nothing stands straight ahead of it for the first few seconds.
+  const runUp = (i, j) => mid(j) < 40 && Math.abs(mid(i)) < CELL;
+
   const natural = memo((i, j) => {
     const x = mid(i), Y = mid(j);
+    if (runUp(i, j)) return false;
     if (Y > level.length + 6 && Math.abs(x) < FW + 5) return false; // the boss's open arena
     const outside = clamp((Math.abs(x) - FW - 1) / 9, 0, 1); // the flanks are more built up
     if (theme.mirror) { // rectangular bunkers with streets between them, merging into solid walls
@@ -201,7 +205,7 @@ Z.makeTerrain = level => {
     for (let Y = 0; Y < level.length; Y++) for (let c = 0; c < COLS; c++) {
       if (!clear[Y * COLS + c] || leads[Y * COLS + c]) continue;
       const i = Math.floor((c - SIDE) / CELL), j = Math.floor(Y / CELL);
-      if (isBlock(i, j)) continue;
+      if (isBlock(i, j) || runUp(i, j)) continue;
       const free = i => {
         for (let y = Math.max(0, j * CELL - 1); y <= Math.min(LAST, (j + 1) * CELL + 1); y++) {
           for (let k = Math.max(0, i * CELL - 1 + SIDE); k <= Math.min(COLS - 1, (i + 1) * CELL + 1 + SIDE); k++) if (leads[y * COLS + k]) return false;
