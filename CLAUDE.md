@@ -1,0 +1,44 @@
+# Zone Z
+
+A browser shooter in plain HTML, CSS and JavaScript with WebGL. `README.md` covers the controls, what each file does, and how to add a zone or an enemy. Read its Code section first, and update it when any of that changes.
+
+## Hard rules
+
+- No build step, dependencies or asset files. Models, sounds and music are all made in code.
+- It is served by GitHub Pages from the repository root, so keep every path relative. It must also work by opening `index.html` directly, which rules out ES modules and `fetch`.
+- Scripts are classic `<script>` tags sharing one global, `Z`. Order in `index.html` matters, and a new file needs a tag there and a row in the README.
+- The user pushes and publishes. Commit to `master` when asked, and don't push.
+
+## Working on it
+
+- Pitch new creative ideas (enemies, bosses, zones, themes, modes) and get a yes before building them.
+- Changing a boss, zone or tune the user has approved is a design change too. Ask first.
+- Split unrelated changes into separate commits.
+
+## Design decisions to keep
+
+- **Look:** flat-shaded facets and a tiled, geometric ground in the style of Marble Madness. Enemies and bullets must stand out from the terrain in every theme.
+- **Solid ground:** only the light gray blocks with a bright rim are solid. Everything else is below the plane. Rock deals heavy damage and bounces you back. There must always be a clear route.
+- **High and low flight:** flying low is for hitting ground targets, not for dodging. Enemy bullets hit at both heights.
+- **Fair attacks:** beams, flak and charges show a warning first, and always leave a way out.
+- **Losing:** being shot down sends you to the hangar with your credits.
+- **Endless mode:** hangar purchases don't count, only the cards picked during the run. Every third sector has the zone's own boss, and the rest have made-up ones. Its balance, including how long a run should last, is still being worked out, so ask rather than assume a target.
+
+## Things that are easy to break
+
+- **Saves:** progress is in `localStorage` under `zone-z-save`, loaded in `js/ui.js`. Players have real saves, so a change to their shape needs a higher `version` and a conversion. Saves refer to zones by position, so adding one anywhere but the end needs a `makeRoom` step.
+- **Game state:** in `js/game.js`, `S` is the current flight and `S.run` is the endless run, or null. `update()` only simulates and `render()` only draws. Endless mode goes from sector to sector with `enter()`, without a new `start()`, so anything belonging to one level must be reset there.
+- **Field width:** it runs from 12 to 24 units each side of the middle, depending on the window. Use `FW` and `WIDE` instead of fixed positions, and check both ends.
+- **Endless sectors:** `js/endless.js` and `js/forge.js` get their randomness from the run's seed, so the same seed gives the same sectors. Don't use `Math.random()` there, except to pick a new run's seed.
+- **WebGL meshes:** free any mesh built during play with `Z.gl.free` when it is replaced.
+- **Directions:** models point toward +y. Bosses face down the screen, turned by half a circle, so a mount at `[x, y]` on the model is at `e.x - x, e.y - y` in play.
+
+## Checking changes
+
+There are no tests in the repository. Before calling a change done:
+
+- Run it in a browser and look for console errors.
+- Look at it on a wide desktop window, a phone held upright (390 x 844) and a phone held sideways (844 x 390).
+- Try mouse or touch as well as the keyboard, and reduced motion if you added animation.
+- After changing something shared, such as damage, movement or spawning, check the regular zones as well as endless mode.
+- Say plainly what was not tested, such as real phones or how it feels to play.
