@@ -275,6 +275,8 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .gauge i, #bossbar i { display: block; height: 11px; margin-top: 2px; background: var(--ink); border: 2px solid var(--ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }
 .gauge b, #bossbar b { display: block; height: 100%; width: 100%; transform-origin: left; }
 .shield b { background: var(--cyan); }
+.shield.over b { background: var(--gold); }
+.shield.over span { color: var(--gold); }
 .armor b { background: var(--green); }
 .armor.low b { background: var(--red); }
 #extras { font-size: 14px; color: var(--cyan); }

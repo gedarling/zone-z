@@ -340,6 +340,8 @@ Z.ui = (() => {
   function hud(S) {
     const p = S.player;
     set('shield', Math.min(1, Math.round(p.shield / p.maxShield * 100) / 100), width('shield'));
+    // An overcharge is what the shield holds past full. It shows as a gold bar and a number.
+    set('over', Math.max(0, Math.ceil(p.shield - p.maxShield)), v => { document.querySelector('.shield').classList.toggle('over', v > 0); document.querySelector('.shield span').textContent = v ? `Shield +${v}` : 'Shield'; });
     set('armor', Math.round(p.armor / p.maxArmor * 100) / 100, v => { width('armor')(v); document.querySelector('.armor').classList.toggle('low', v < 0.3); });
     const { run } = S, T = S.level.target;
     set('credits', run ? Math.floor(run.score) : S.credits, v => { $('credits').textContent = money(v); });

@@ -1414,7 +1414,7 @@ Z.game = (() => {
     credit: { act: () => earn(50) },
     power: { name: 'Cannon boosted', act: p => { if (p.power < 3) p.power++; else earn(200); } },
     repair: { name: 'Armor repaired', act: p => { p.armor = Math.min(p.maxArmor, p.armor + 35); } },
-    shield: { name: 'Shield overcharged', act: p => { p.shield = p.maxShield + 30; p.shieldDelay = 6; } },
+    shield: { name: 'Shield full, +30 for 6 seconds', act: p => { p.shield = p.maxShield + 30; p.shieldDelay = 6; } },
     bomb: { name: 'Bomb loaded', act: p => { p.bombs = Math.min(6, p.bombs + 1); } },
     // Citadel's prize, for the rest of the flight. Which one depends on the fork in the offense tree.
     twinlaser: { name: 'Twin laser: two beams at once', act: p => { p.twin = true; p.laser = 0; } },
