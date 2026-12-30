@@ -151,9 +151,9 @@ Z.endless = (() => {
   // three cards, one from each hangar tree. run.up holds the level of everything taken.
   const NOTES = {
     armor: l => `${100 + l * 25} armor, and repairs what it adds`,
-    bomb: l => `One more bomb now, and ${l + 1} after each boss`,
+    bomb: l => `Carry up to ${4 + l} bombs. One more now, and 2 after each boss`,
   };
-  const BIG = { laser: { id: 'twin', name: 'Twin laser', note: 'Two beams at once' }, bomb: { id: 'superBomb', name: 'Super bombs', note: 'Far bigger blasts' } };
+  const BIG = { laser: { id: 'twin', name: 'Twin laser', note: 'Two beams at once' }, bomb: { id: 'superBomb', name: 'Super bombs', note: 'More than double the damage, and clears all bullets for 2 seconds' } };
   function deal(run) {
     const n = run.bosses, big = n > 0 && n % 3 === 0;
     let count = 0;

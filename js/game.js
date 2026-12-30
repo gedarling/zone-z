@@ -70,7 +70,7 @@ Z.game = (() => {
     if (run.prize) { p.twin = p.superBomb = run.prize = false; refit(); }
     else run.prize = (p.twin && !S.up('twin')) || (p.superBomb && !S.up('superBomb'));
     p.armor = Math.min(p.maxArmor, p.armor + p.maxArmor * 0.3);
-    p.bombs = Math.min(6, p.bombs + 1 + S.up('bomb'));
+    addBombs(S.up('bomb') ? 2 : 1);
     return bonus;
   }
   // Fit whatever the last card added.
@@ -89,7 +89,7 @@ Z.game = (() => {
   function onward(card) {
     const { run, player: p } = S;
     Z.endless.take(run, card);
-    if (card.id === 'bomb') p.bombs = Math.min(6, p.bombs + 1);
+    if (card.id === 'bomb') addBombs(1);
     refit();
     Object.assign(p, { x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0, slide: 0, safe: 2.5, lasing: 0, burn: 0 });
     for (const d of p.wingmen) d.x = undefined;
@@ -200,6 +200,9 @@ Z.game = (() => {
     return true;
   }
 
+  // How many you can carry. In endless that is what the bomb bay is for.
+  const bombRoom = () => S.run ? 4 + S.up('bomb') : 6;
+  const addBombs = n => { S.player.bombs = Math.min(bombRoom(), S.player.bombs + n); };
   function bomb() {
     const p = S.player;
     if (p.bombs <= 0 || S.phase === 'dead' || S.phase === 'won' || p.y < -FH) return;
@@ -217,7 +220,8 @@ Z.game = (() => {
       pulse(p.x, p.y, 38, FIRE, 1.2);
       for (let i = 0; i < 8; i++) explode(p.x + Math.cos(i / 8 * TAU) * 7, p.y + Math.sin(i / 8 * TAU) * 7, 2);
     }
-    for (const e of [...S.enemies]) if (e.y < view.top + 1) damage(e, e.info.boss ? (big ? B.superBoss : B.boss) : big ? B.superRest : B.rest, true);
+    const [boss, rest] = !big ? [B.boss, B.rest] : S.run ? [B.endlessBoss, B.endlessRest] : [B.superBoss, B.superRest];
+    for (const e of [...S.enemies]) if (e.y < view.top + 1) damage(e, e.info.boss ? boss : rest, true);
   }
 
   // The big laser: a moment to charge, then a beam straight ahead that moves with the plane.
@@ -1402,7 +1406,7 @@ Z.game = (() => {
     const odds = {
       power: p.power < 3 ? 3 : 0, // past that, endless only gives them out as gifts
       repair: p.armor < p.maxArmor * 0.5 ? 4 : p.armor < p.maxArmor ? 1.5 : 0,
-      shield: 1.2, bomb: p.bombs < 5 ? 1 : 0, drones: p.drones > 0 ? 0 : 1.2,
+      shield: 1.2, bomb: p.bombs < bombRoom() - 1 ? 1 : 0, drones: p.drones > 0 ? 0 : 1.2,
     };
     let roll = Math.random() * Object.values(odds).reduce((a, b) => a + b);
     for (const k in odds) if ((roll -= odds[k]) < 0) return k;
@@ -1415,10 +1419,10 @@ Z.game = (() => {
     power: { name: p => p.power < 3 || S.run ? 'Cannon boosted' : 'Cannon already at full boost, +200 credits', act: p => { if (p.power < 3 || S.run) p.power++; else earn(200); } },
     repair: { name: 'Armor repaired', act: p => { p.armor = Math.min(p.maxArmor, p.armor + 35); } },
     shield: { name: 'Shield full, +30 for 6 seconds', act: p => { p.shield = p.maxShield + 30; p.shieldDelay = 6; } },
-    bomb: { name: 'Bomb loaded', act: p => { p.bombs = Math.min(6, p.bombs + 1); } },
+    bomb: { name: p => p.bombs < bombRoom() ? 'Bomb loaded' : 'No room for more bombs', act: () => addBombs(1) },
     // Citadel's prize, for the rest of the flight. Which one depends on the fork in the offense tree.
     twinlaser: { name: 'Twin laser: two beams at once', act: p => { p.twin = true; p.laser = 0; } },
-    superbomb: { name: 'Super bombs: far bigger blasts', act: p => { p.superBomb = true; p.bombs = Math.min(6, p.bombs + 1); } },
+    superbomb: { name: 'Super bombs: more damage, clears all bullets for 2 seconds', act: p => { p.superBomb = true; addBombs(1); } },
     drones: { name: 'Extra gun drones, 25 seconds', act: p => { if (!p.drones) p.wingmen.push(...ESCORTS.map(newDrone)); p.drones = 25; } },
   };
 

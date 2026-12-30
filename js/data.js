@@ -86,7 +86,8 @@ Z.MISSILE = [null, { n: 2, every: 1.6, dmg: 18 }, { n: 2, every: 1.05, dmg: 22 }
 // twin: how far each beam of the twin laser is from the middle.
 Z.LASER = { recharge: [0, 20, 15, 10], charge: 0.3, burn: 1.2, width: 2.2, dps: 260, twin: 1.75 };
 // Bomb damage to bosses and to everything else. Super bombs also burn off bullets for a while.
-Z.BOMB = { boss: 220, rest: 130, superBoss: 800, superRest: 400, burn: 2 };
+// They do less in endless, where you can have them for the whole run.
+Z.BOMB = { boss: 220, rest: 130, superBoss: 800, superRest: 400, endlessBoss: 550, endlessRest: 300, burn: 2 };
 
 // ---- Enemies ---------------------------------------------------------------
 // r: hit radius. value: credits. drop: chance weight towards the next power-up.
