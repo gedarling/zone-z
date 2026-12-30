@@ -1,11 +1,15 @@
 // Music and sound switches. part: misc, or 0 to 7 for one song.
 (async () => { const o = [], pre = document.createElement('pre'); pre.id = 'out'; pre.style.display = 'none'; document.body.append(pre); const flush = () => { pre.textContent = o.join('\n'); };
-addEventListener('error', e => { o.push('ERROR ' + e.message + e.lineno); flush(); }); addEventListener('unhandledrejection', e => { o.push('ERROR ' + e.reason); flush(); });
+addEventListener('error', e => { o.push('ERROR ' + e.message + e.lineno); flush(); }); addEventListener('unhandledrejection', e => { o.push('ERROR ' + e.reason); flush(); window.busy = false; });
 const ok = (n, v) => o.push((v ? 'PASS ' : 'FAIL ') + n), only = new URLSearchParams(location.search).get('part'), SR = 22050; let now = 0, made = null;
-let done = false, sink = 0; setInterval(() => { if (!done) for (let i = 0; i < 2e7; i++) sink += i % 7; }, 10); const real = window.setInterval; let ticks = [];
+window.busy = true; window.requestAnimationFrame = () => 0; // nothing to see, so leave the processor to the sound
+const real = window.setInterval; let ticks = [];
 function render(sound, args, secs, after) { // plays through the real scheduler, on a clock of our own
   now = 0; window.AudioContext = function () { made = new OfflineAudioContext(1, SR * secs, SR); Object.defineProperty(made, 'currentTime', { get: () => now }); Object.defineProperty(made, 'state', { get: () => 'running' }); made.resume = () => Promise.resolve(); return made; };
-  ticks = []; window.setInterval = f => { ticks.push(f); return 0; }; sound.unlock(); after?.(); sound.music(...args); for (; now < secs - .3; now += .06) ticks.forEach(f => f()); window.setInterval = real; now = 0; return made; }
+  ticks = []; window.setInterval = f => { ticks.push(f); return 0; }; sound.unlock(); after?.(); sound.music(...args); window.setInterval = real;
+  // Hand out the notes a second at a time while it renders, as in play. All at once is far slower.
+  const c = made, mine = ticks, until = t => { for (; now < Math.min(t, secs - .3); now += .06) mine.forEach(f => f()); }; until(1);
+  for (let t = 1; t < secs; t++) c.suspend(t).then(() => { until(t + 1); return OfflineAudioContext.prototype.resume.call(c); }); return c; }
 const fresh = src => { const code = src.replace(/^[\s\S]*?Z\.sound\w* = /m, 'return '); return new Function('Z', code)(Z); }, get = u => new Promise((y, n) => { const x = new XMLHttpRequest(); x.open('GET', u); x.onload = () => y(x.responseText); x.onerror = n; x.send(); });
 const src = await get('js/sound.js');
 const level = b => { let s = 0, p = 0; for (const v of b) { s += v * v; p = Math.max(p, Math.abs(v)); } return [Math.sqrt(s / b.length), p]; };
@@ -20,4 +24,4 @@ if (only === 'misc') {
   const T = [...document.querySelectorAll('[data-toggle]')], names = T.map(b => b.textContent); ok('buttons: ' + names, names.filter(n => n === 'Effects: on').length === 2 && names.filter(n => n === 'Music: on').length === 2); T.find(b => b.dataset.toggle === 'music').click(); const sv = JSON.parse(localStorage.getItem('zone-z-save')); ok('switching music leaves effects alone, and is saved', sv.music === false && sv.effects === true && T.filter(b => b.textContent === 'Music: off').length === 2);
   const uiSrc = await get('js/ui.js'), load = v => { localStorage.setItem('zone-z-save', JSON.stringify({ version: 6, credits: 7, ...v })); const z = { ...Z }; new Function('Z', uiSrc.split('Z.ui = ')[0])(z); return [z.save.data.effects, z.save.data.music, z.save.data.credits].join(); }; ok('old save with sound off keeps both off', load({ sound: false }) === 'false,false,7'); ok('old save with sound on', load({ sound: true }) === 'true,true,7'); ok('new save', load({ effects: false, music: true }) === 'false,true,7');
 } else { const list = Object.keys(Z.SONGS), k = list[+only], g = Z.SONGS[k]; for (const boss of g.boss ? [false, true] : [false]) { const beat = 60 / g.bpm[+boss] / 4, form = boss ? g.boss : g.form, sec = beat * (g.steps || 16) * g.chords.length, secs = Math.ceil(sec * form.length) + 1, c = render(fresh(src), [k, boss], secs), B = (await OfflineAudioContext.prototype.startRendering.call(c)).getChannelData(0), [r, p] = level(B); let lp = 0; const k1 = 1 - Math.exp(-2 * Math.PI * 500 / SR), H = B.map(v => { lp += (v - lp) * k1; return v - lp; }), ear = level(H)[0]; const parts = form.map((_, i) => level(B.subarray(i * sec * SR | 0, (i + 1) * sec * SR | 0))[0].toFixed(3)); ok(`${k}${boss ? ' boss' : ''}: ${secs - 1}s loop, ear ${ear.toFixed(4)}, loudness ${r.toFixed(3)}, peak ${p.toFixed(2)}, by section ${parts.join(' ')}`, r > .02 && p < 1 && !B.some(Number.isNaN)); } }
-flush(); done = true; })();
+flush(); window.busy = false; })();

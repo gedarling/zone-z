@@ -15,7 +15,7 @@ foreach ($r in & "$PSScriptRoot\many.ps1" $pages) {
   $good = [regex]::Matches($r.Text, '(?m)^PASS').Count
   $bad = @($r.Text -split "`n" | Where-Object { $_ -match '^(FAIL|ERROR|TIMEOUT|no output)' })
   if (-not $good -and -not $bad) { $bad = @('FAIL nothing was checked') }
-  "$(if ($bad) { 'FAIL' } else { 'ok  ' }) $($r.Name): $good passed"
+  "$(if ($bad) { 'FAIL' } else { 'ok  ' }) $($r.Name): $good passed, $($r.Seconds) s"
   if ($Full) { $r.Text } else { $bad | Select-Object -First 8 | ForEach-Object { "       $_" } }
   $passed += $good; $failed += $bad.Count
 }
