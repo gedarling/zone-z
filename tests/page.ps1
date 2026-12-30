@@ -32,8 +32,10 @@ $budget = if ($Suite -eq 'sound') { 60000 } else { 1500 } # virtual milliseconds
 $flags = '--headless=new', '--no-first-run', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--allow-file-access-from-files', '--hide-scrollbars',
   "--user-data-dir=`"$work\$id`"", "--window-size=$W,$H", "--virtual-time-budget=$budget"
 $flags += if ($Picture) { "--screenshot=`"$work\$Name.png`"" } else { '--dump-dom' }
+. "$PSScriptRoot\gentle.ps1"
+Initialize-Limits # first, as it takes a moment and the browser has to be caught before it starts others
 $p = Start-Process @($found)[0] -ArgumentList ($flags + "`"$url`"") -PassThru -NoNewWindow -RedirectStandardOutput "$work\$id.txt" -RedirectStandardError "$work\$id.err"
-$null = $p.Handle
+Limit-Process $p
 if (-not $p.WaitForExit($Seconds * 1000)) { $p.Kill(); $p.WaitForExit(); "TIMEOUT $Name" }
 if ($Picture) { "$work\$Name.png" }
 else {

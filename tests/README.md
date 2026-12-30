@@ -6,11 +6,13 @@ If Windows refuses to run the scripts, start them with `powershell -ExecutionPol
 
 | Command | What it does | Time |
 |---|---|---|
-| `tests\all.ps1` | Every check. Exits with 1 if any fail. | 2 min |
+| `tests\all.ps1` | Every check. Exits with 1 if any fail. | 2.5 min |
 | `tests\all.ps1 -Only endless` | Only the checks whose name matches. Add `-Full` to see every line. | |
 | `tests\balance.ps1` | Flies 24 endless runs with a simulated pilot, and shows how far they got and how long each boss took. `-N` sets the runs of each kind. | 2 min |
-| `tests\compare.ps1 <commit>` | Checks that the regular zones play exactly as they did at that commit. Use it when a change shouldn't affect them. | 30 s |
+| `tests\compare.ps1 <commit>` | Checks that the regular zones play exactly as they did at that commit. Use it when a change shouldn't affect them. | 40 s |
 | `tests\page.ps1 -Picture ...` | Saves a picture of the game and prints where it is. | 5 s |
+
+The tests run at low priority and use at most 35% of the processor between them, so you can keep working. To change that, set `ZONEZ_CPU` to another percentage.
 
 The simulated pilot reacts quickly but doesn't plan, so use its results to compare versions, not to judge how hard the game is for a person.
 
@@ -30,6 +32,6 @@ tests\page.ps1 play "open=1&zone=7&hull=ring&theme=jungle&n=7&pods=6&ct=4" -Pict
 
 - `suites/` holds the checks, a file for each part of the game. Each starts with a note on what it covers and its settings. They are dense, having started as throwaway scripts.
 - `shared.js` is loaded before each of them.
-- `page.ps1` opens one page with one suite, and `many.ps1` runs several at once.
+- `page.ps1` opens one page with one suite, and `many.ps1` runs several at once. `gentle.ps1` holds them to their share of the processor.
 
 A suite writes lines starting with `PASS` or `FAIL` into an element with the id `out`. To add one, put it in `suites/` and list it in `all.ps1`.
