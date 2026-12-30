@@ -91,7 +91,7 @@ Z.game = (() => {
     Z.endless.take(run, card);
     if (card.id === 'bomb') addBombs(1);
     refit();
-    Object.assign(p, { x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0, slide: 0, safe: 2.5, lasing: 0, burn: 0 });
+    Object.assign(p, { x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0, slide: 0, safe: 2.5, laser: 0, lasing: 0, burn: 0 });
     for (const d of p.wingmen) d.x = undefined;
     run.sector++;
     S.arrived = S.time;
