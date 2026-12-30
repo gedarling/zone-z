@@ -39,6 +39,7 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 | File | What it does |
 |---|---|
 | `js/data.js` | Upgrade trees, weapons, enemy stats and the zones |
+| `js/rules.js` | The sums a flight goes by: armor, damage, bombs, enemy health, odds of each power-up |
 | `js/endless.js` | Endless mode: builds each sector from formations, and deals the upgrade cards |
 | `js/forge.js` | The made-up bosses: hulls, weapon pods, and how they are put together |
 | `js/game.js` | The flight: player, enemy behavior, bosses, bullets, pickups, drawing |
@@ -46,7 +47,8 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 | `js/models.js` | Aircraft and buildings, built from facets in code |
 | `js/gl.js` | Small WebGL renderer |
 | `js/hangar.js` | The hangar scene: the jet from the side, with its upgrades fitted |
-| `js/ui.js` | Saved progress, upgrade trees, missions, results, in-flight display |
+| `js/save.js` | Saved progress, and converting older saves |
+| `js/ui.js` | Upgrade trees, missions, results, in-flight display |
 | `js/main.js` | Input, frame loop, screen changes |
 | `js/sound.js` | Synthesized effects, instruments and the music player |
 | `js/music.js` | The score: a theme for each zone and one for the hangar |

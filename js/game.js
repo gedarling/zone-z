@@ -8,7 +8,7 @@ Z.game = (() => {
   let FW = 12, WIDE = 1; // field half-width for this flight, and how that compares to a phone
   const TAU = Math.PI * 2, DOWN = -Math.PI / 2;
   const { NORMAL, GLOW, tri, ngon, ring, bar } = Z.gl.fx;
-  const view = Z.gl.view;
+  const view = Z.gl.view, R = Z.rules;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const rand = (a, b) => a + Math.random() * (b - a);
   const sfx = name => Z.sound.play(name);
@@ -27,13 +27,13 @@ Z.game = (() => {
     const up = id => upgrades[id] || 0;
     FW = Z.FIELD_W;
     WIDE = FW / 12;
-    const armor = 100 + up('armor') * 25, shield = 40 + up('shield') * 20;
+    const armor = R.armor(up), shield = R.shield(up);
     S = {
       hooks, up, run, time: 0, arrived: 0, credits: 0, luck: 0.3,
       player: {
         x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0,
         armor, maxArmor: armor, shield, maxShield: shield, shieldDelay: 0,
-        safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: 2 + up('bomb'), flash: 0, laser: 0, lasing: 0, reach: [], twin: false, superBomb: false, burn: 0,
+        safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: R.bombs(up), flash: 0, laser: 0, lasing: 0, reach: [], twin: false, superBomb: false, burn: 0,
         wingmen: formation(upgrades).map(newDrone),
       },
     };
@@ -70,12 +70,12 @@ Z.game = (() => {
     if (run.prize) { p.twin = p.superBomb = run.prize = false; refit(); }
     else run.prize = (p.twin && !S.up('twin')) || (p.superBomb && !S.up('superBomb'));
     p.armor = Math.min(p.maxArmor, p.armor + p.maxArmor * 0.3);
-    addBombs(S.up('bomb') ? 2 : 1);
+    addBombs(R.bombsBack(S.up));
     return bonus;
   }
   // Fit whatever the last card added.
   function refit() {
-    const p = S.player, armor = 100 + S.up('armor') * 25, shield = 40 + S.up('shield') * 20;
+    const p = S.player, armor = R.armor(S.up), shield = R.shield(S.up);
     p.armor = S.up('patch') ? armor : p.armor + armor - p.maxArmor;
     S.run.up.patch = 0;
     p.shield += shield - p.maxShield;
@@ -200,8 +200,7 @@ Z.game = (() => {
     return true;
   }
 
-  // How many you can carry. In endless that is what the bomb bay is for.
-  const bombRoom = () => S.run ? 4 + S.up('bomb') : 6;
+  const bombRoom = () => R.bombRoom(S.up, !!S.run);
   const addBombs = n => { S.player.bombs = Math.min(bombRoom(), S.player.bombs + n); };
   function bomb() {
     const p = S.player;
@@ -213,14 +212,13 @@ Z.game = (() => {
     pulse(p.x, p.y, 30, WHITE, 0.7);
     pulse(p.x, p.y, 22, AMBER, 0.9);
     sfx('bomb');
-    const B = Z.BOMB, big = p.superBomb;
+    const big = p.superBomb, { boss, rest } = R.bombDamage(big, !!S.run);
     if (big) {
-      p.burn = B.burn;
-      p.safe = Math.max(p.safe, B.burn);
+      p.burn = Z.BOMB.burn;
+      p.safe = Math.max(p.safe, Z.BOMB.burn);
       pulse(p.x, p.y, 38, FIRE, 1.2);
       for (let i = 0; i < 8; i++) explode(p.x + Math.cos(i / 8 * TAU) * 7, p.y + Math.sin(i / 8 * TAU) * 7, 2);
     }
-    const [boss, rest] = !big ? [B.boss, B.rest] : S.run ? [B.endlessBoss, B.endlessRest] : [B.superBoss, B.superRest];
     for (const e of [...S.enemies]) if (e.y < view.top + 1) damage(e, e.info.boss ? boss : rest, true);
   }
 
@@ -267,9 +265,8 @@ Z.game = (() => {
     }
   }
 
-  // Ram plating softens hitting things.
-  const impact = () => [1, 0.75, 0.55, 0.4][S.up('plating')];
-  const earn = n => { S.credits += Math.round(n * (1 + 0.1 * S.up('contract'))); };
+  const impact = () => R.impact(S.up);
+  const earn = n => { S.credits += R.pay(S.up, n); };
 
   // Switch between high flight (hits aircraft) and low flight (hits ground targets).
   function dive() {
@@ -282,7 +279,7 @@ Z.game = (() => {
 
   function fire(x, y, angle, dmg) {
     const pierce = S.up('pierce'); // how many more targets it can go through
-    S.rounds.push({ low: S.player.low, x, y, vx: Math.cos(angle) * 42, vy: Math.sin(angle) * 42, a: angle, dmg: dmg * (1 + 0.05 * pierce), pierce, struck: null });
+    S.rounds.push({ low: S.player.low, x, y, vx: Math.cos(angle) * 42, vy: Math.sin(angle) * 42, a: angle, dmg: R.pierced(S.up, dmg), pierce, struck: null });
   }
 
   function updatePlayer(dt, input) {
@@ -308,7 +305,7 @@ Z.game = (() => {
       return;
     }
 
-    const top = (15 + 4 * (WIDE - 1)) * (1 + 0.12 * S.up('engine'));
+    const top = R.speed(S.up, WIDE);
     p.depth += (p.low - p.depth) * Math.min(1, dt * 7);
     let wx = 0, wy = 0;
     if (input.drag) { // keep pace with the finger, a little faster than a key press
@@ -361,17 +358,17 @@ Z.game = (() => {
 
     // Shield recharge
     p.shieldDelay -= dt;
-    if (p.shieldDelay <= 0) p.shield = Math.min(p.maxShield, p.shield + (7 + 3 * Math.floor(S.up('shield') / 2)) * dt);
+    if (p.shieldDelay <= 0) p.shield = Math.min(p.maxShield, p.shield + R.recharge(S.up) * dt);
 
     // Weapons
-    const rate = 1 + 0.1 * S.up('rapid'), extra = 1 + 0.06 * Math.max(0, p.power - 3);
+    const rate = R.fireRate(S.up);
     if (input.fire && S.time > 1) {
       p.gun -= dt;
       p.wing -= dt;
       p.missile -= dt;
       if (p.gun <= 0) {
         p.gun = Math.max(0, p.gun + 0.125 / rate);
-        for (const [dx, a, dmg] of Z.CANNON[Math.min(8, 1 + S.up('cannon') + Math.min(3, p.power))]) fire(p.x + dx, p.y + 1.6, Math.PI / 2 + a, dmg * extra);
+        for (const [dx, a, dmg] of R.cannon(S.up, p.power)) fire(p.x + dx, p.y + 1.6, Math.PI / 2 + a, dmg);
         for (const d of p.wingmen) if (d.kind === 'escortDrone') { fire(d.x, d.y + 0.6, Math.PI / 2, 4); d.kick = 0.6; }
         sfx('shot');
       }
@@ -403,7 +400,7 @@ Z.game = (() => {
     const info = Z.ENEMIES[type];
     const e = {
       type, info, x, y, x0: x, vx: 0, vy: 0, yaw: Math.PI, roll: 0, t: 0, flash: 0, scale: 1,
-      hp: info.hp * (info.boss || info.part ? S.level.heft || 1 : S.level.tough || 1 + 0.5 * S.tier), r: info.r, seed: Math.random() * TAU, clock: {}, ...opts,
+      hp: R.health(info, S.level), r: info.r, seed: Math.random() * TAU, clock: {}, ...opts,
     };
     e.maxHp = e.hp;
     if (info.ground) {
@@ -1395,19 +1392,14 @@ Z.game = (() => {
     for (let i = 0; i < (e.launched ? 0 : info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
     if (e.gift) drop(e.gift, e.x, e.y);
     else {
-      S.luck += info.drop * (1 + 0.25 * S.up('beacon'));
+      S.luck += R.luck(S.up, info.drop);
       if (S.luck >= 1 && info.drop) { S.luck -= 1; drop(choosePower(), e.x, e.y); }
     }
   }
 
   // ==== Pickups =============================================================
   function choosePower() {
-    const p = S.player;
-    const odds = {
-      power: p.power < 3 ? 3 : 0, // past that, endless only gives them out as gifts
-      repair: p.armor < p.maxArmor * 0.5 ? 4 : p.armor < p.maxArmor ? 1.5 : 0,
-      shield: 1.2, bomb: p.bombs < bombRoom() - 1 ? 1 : 0, drones: p.drones > 0 ? 0 : 1.2,
-    };
+    const odds = R.odds(S.player, bombRoom());
     let roll = Math.random() * Object.values(odds).reduce((a, b) => a + b);
     for (const k in odds) if ((roll -= odds[k]) < 0) return k;
     return 'shield';
@@ -1416,7 +1408,7 @@ Z.game = (() => {
 
   const PICKUPS = {
     credit: { act: () => earn(50) },
-    power: { name: p => p.power < 3 || S.run ? 'Cannon boosted' : 'Cannon already at full boost, +200 credits', act: p => { if (p.power < 3 || S.run) p.power++; else earn(200); } },
+    power: { name: p => p.power < R.FULL_BOOST || S.run ? 'Cannon boosted' : 'Cannon already at full boost, +200 credits', act: p => { if (p.power < R.FULL_BOOST || S.run) p.power++; else earn(200); } },
     repair: { name: 'Armor repaired', act: p => { p.armor = Math.min(p.maxArmor, p.armor + 35); } },
     shield: { name: 'Shield full, +30 for 6 seconds', act: p => { p.shield = p.maxShield + 30; p.shieldDelay = 6; } },
     bomb: { name: p => p.bombs < bombRoom() ? 'Bomb loaded' : 'No room for more bombs', act: () => addBombs(1) },
@@ -1427,7 +1419,7 @@ Z.game = (() => {
   };
 
   function updatePickups(dt) {
-    const p = S.player, reach = [3.4, 7, 14][S.up('magnet')] * (0.6 + 0.4 * WIDE);
+    const p = S.player, reach = R.magnet(S.up, WIDE);
     for (const k of S.pickups) {
       k.t += dt;
       const dx = p.x - k.x, dy = p.y - k.y, d = Math.hypot(dx, dy) || 1;
@@ -1561,7 +1553,7 @@ Z.game = (() => {
 
     // Enemy bullets
     // Wide fields hold more enemies, so each hit there costs a little less.
-    const pain = 12 * (1 + 0.2 * Math.min(S.tier, 10)) / (0.7 + 0.3 * WIDE);
+    const pain = R.bulletDamage(S.tier, WIDE);
     for (const b of S.shots) {
       b.t += dt;
       b.x += b.vx * dt;
