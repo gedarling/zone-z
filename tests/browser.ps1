@@ -9,12 +9,21 @@ $null = New-Item -ItemType Directory -Force $work
 function Get-Url($path) { ([Uri]$path).AbsoluteUri }
 function Get-NewId($name) { "$name-$([guid]::NewGuid().ToString('N').Substring(0, 8))" }
 
+# The files that hold rules and data, and need nothing from the rest of the game to load.
+$logic = 'terrain', 'data', 'rules', 'forge', 'endless', 'save'
+
 # Writes a copy of the game with one suite added, and returns its path.
 function New-TestPage($suite, $root) {
   # Listens from the very start, so an error while the game loads is noticed too.
   $listen = "<script>addEventListener('error', e => document.documentElement.setAttribute('data-error', (e.message + ' ' + (e.filename || '').split('/').pop() + ':' + e.lineno).replace(/[`"<>&]/g, '')));</script>"
-  $html = [IO.File]::ReadAllText("$root\index.html").Replace('<head>', "<head><base href=`"$(Get-Url "$root\")`">$listen")
-  $added = "$PSScriptRoot\shared.js", "$PSScriptRoot\suites\$suite.js" | ForEach-Object {
+  $html = [IO.File]::ReadAllText("$root\index.html")
+  if ($suite -eq 'unit') { # just the rules: no page, and none of the other scripts
+    $scripts = $logic | ForEach-Object { "<script src=`"js/$_.js`"></script>" }
+    $html = "<!doctype html><html><head></head><body><script>const Z = window.Z = {};</script>$($scripts -join '')</body></html>"
+    $shared = @()
+  } else { $shared = @("$PSScriptRoot\shared.js") }
+  $html = $html.Replace('<head>', "<head><base href=`"$(Get-Url "$root\")`">$listen")
+  $added = $shared + "$PSScriptRoot\suites\$suite.js" | ForEach-Object {
     if (-not (Test-Path $_)) { throw "There is no $_" }
     "<script src=`"$(Get-Url $_)`"></script>"
   }

@@ -1,6 +1,7 @@
 # Runs test pages in a few browsers at once, each taking its share of them one after another.
 # Each entry is a hashtable with Suite, Query, Name, and Root to test another copy of the game.
 param([Parameter(Mandatory)][hashtable[]]$Pages, [int]$Browsers = 3, [int]$W = 1600, [int]$H = 900, [int]$Seconds = 400)
+$ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\browser.ps1"
 $here = Split-Path $PSScriptRoot; $files = @(); $made = @{}; $urls = @()
 foreach ($p in $Pages) {

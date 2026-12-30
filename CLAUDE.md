@@ -26,7 +26,7 @@ A browser shooter in plain HTML, CSS and JavaScript with WebGL. `README.md` cove
 
 ## Things that are easy to break
 
-- **Saves:** progress is in `localStorage` under `zone-z-save`, loaded in `js/ui.js`. Players have real saves, so a change to their shape needs a higher `version` and a conversion. Saves refer to zones by position, so adding one anywhere but the end needs a `makeRoom` step.
+- **Saves:** progress is in `localStorage` under `zone-z-save`, loaded in `js/save.js`. Players have real saves, so a change to their shape needs a higher `version` and a conversion. Saves refer to zones by position, so adding one anywhere but the end needs a `makeRoom` step.
 - **Game state:** in `js/game.js`, `S` is the current flight and `S.run` is the endless run, or null. `update()` only simulates and `render()` only draws. Endless mode goes from sector to sector with `enter()`, without a new `start()`, so anything belonging to one level must be reset there.
 - **Field width:** it runs from 12 to 24 units each side of the middle, depending on the window. Use `FW` and `WIDE` instead of fixed positions, and check both ends.
 - **Endless sectors:** `js/endless.js` and `js/forge.js` get their randomness from the run's seed, so the same seed gives the same sectors. Don't use `Math.random()` there, except to pick a new run's seed.
@@ -37,7 +37,8 @@ A browser shooter in plain HTML, CSS and JavaScript with WebGL. `README.md` cove
 
 `tests/README.md` explains the test scripts, which need Windows with Chrome or Edge. Before calling a change done:
 
-- Run `tests\all.ps1`, and add checks for new behavior.
+- Run `tests\all.ps1 -Quick` after each edit (1 s), and all of `tests\all.ps1` before calling it done (35 s).
+- Add checks for new behavior. Put new rules and numbers in `js/rules.js` or `js/data.js`, as plain functions, and check them in `tests/suites/unit.js`. Use a simulated flight only for things that depend on several parts working together.
 - If the regular zones shouldn't have changed, run `tests\compare.ps1` against the last commit. After changing endless balance, run `tests\balance.ps1` before and after.
 - Take pictures with `tests\page.ps1 -Picture` and look at them, on a wide desktop window, a phone held upright (390 x 844) and a phone held sideways (844 x 390).
 - Try mouse or touch as well as the keyboard, and reduced motion if you added animation.

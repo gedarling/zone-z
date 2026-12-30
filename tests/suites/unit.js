@@ -1,0 +1,125 @@
+// Quick checks of the rules, without a flight, a drawing or a menu. Only the files in $logic in
+// browser.ps1 are loaded, so these also prove that those files stand on their own.
+(() => {
+  const o = [], pre = document.createElement('pre'); pre.id = 'out'; document.body.append(pre);
+  const ok = (name, good) => o.push(`${good ? 'PASS' : 'FAIL'} ${name}`);
+  const same = (name, got, want) => ok(`${name}${JSON.stringify(got) === JSON.stringify(want) ? '' : `: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`, JSON.stringify(got) === JSON.stringify(want));
+  // Checks that hold for many cases report the first few that broke them.
+  const none = (name, bad) => ok(`${name}${bad.length ? `: ${[...new Set(bad)].slice(0, 5).join(', ')}` : ''}`, !bad.length);
+  const R = Z.rules, E = Z.endless, F = Z.forge, has = (levels = {}) => id => levels[id] || 0, round = (n, by = 1000) => Math.round(n * by) / by;
+  const steps = Z.UPGRADES.flatMap(s => (s.options || [s]).map(side => ({ ...side, costs: s.costs }))), step = id => steps.find(s => s.id === id);
+  const levels = (id, f) => [0, ...step(id).costs.map((_, i) => i + 1)].map(n => round(f(has({ [id]: n }))));
+  const numbers = id => step(id).notes.map(n => +n.replace(/,/g, '').match(/\d+/)[0]); // the first number in each note
+
+  // ---- Upgrades: what the hangar says is what you get ----
+  none('every upgrade has a price and a note for each level, and prices rise', steps.flatMap(s => s.costs.length === s.notes.length && s.costs.every((c, i) => c > (s.costs[i - 1] || 0)) ? [] : s.id));
+  ok('no upgrade is listed twice', new Set(steps.map(s => s.id)).size === steps.length);
+  same('armor notes', levels('armor', R.armor).slice(1), numbers('armor'));
+  same('shield notes', levels('shield', R.shield).slice(1), numbers('shield'));
+  same('shield recharges faster where the notes say so', levels('shield', R.recharge), [7, 7, 10, 10, 13]);
+  same('bomb bay notes', levels('bomb', R.bombs).slice(1), numbers('bomb'));
+  same('engine notes', levels('engine', up => (R.speed(up, 1) / R.speed(has(), 1) - 1) * 100).slice(1), numbers('engine'));
+  same('rapid feed notes', levels('rapid', up => (R.fireRate(up) - 1) * 100).slice(1), numbers('rapid'));
+  same('piercing notes', levels('pierce', up => (R.pierced(up, 1) - 1) * 100).slice(1), step('pierce').notes.map(n => +n.match(/(\d+)%/)[1]));
+  same('ram plating notes', levels('plating', up => (1 - R.impact(up)) * 100).slice(1), numbers('plating'));
+  same('salvage contract notes', levels('contract', up => R.pay(up, 1000) / 10 - 100).slice(1), numbers('contract'));
+  same('supply beacon notes', levels('beacon', up => (R.luck(up, 1) - 1) * 100).slice(1), numbers('beacon'));
+  same('big laser notes', Z.LASER.recharge.slice(1), numbers('laser'));
+  same('magnet reaches further', levels('magnet', up => R.magnet(up, 1)), [3.4, 7, 14]);
+  ok('weapon tables have a row for every level', Z.CANNON.length === 9 && Z.WING.length === step('wing').costs.length + 1 && Z.MISSILE.length === step('missile').costs.length + 1);
+
+  // ---- Weapons ----
+  const damage = (levels, boost) => R.cannon(has(levels), boost).reduce((sum, [, , d]) => sum + d, 0);
+  none('every cannon level and boost hits harder than the last', [0, 1, 2, 3, 4].flatMap(cannon => [1, 2, 3, 4, 5, 20].flatMap(boost => damage({ cannon }, boost) > damage({ cannon }, boost - 1) ? [] : `cannon ${cannon} boost ${boost}`)));
+  ok('boosts past +3 add 6% each', Math.abs(damage({}, 8) / damage({}, 3) - 1.3) < 1e-9);
+  { const before = JSON.stringify(Z.CANNON); R.cannon(has({ cannon: 4 }), 12); ok('boosts leave the weapon table alone', JSON.stringify(Z.CANNON) === before); }
+  same('bombs you can carry in endless', levels('bomb', up => R.bombRoom(up, true)), [4, 5, 6, 7]);
+  same('and in the zones', levels('bomb', up => R.bombRoom(up, false)), [6, 6, 6, 6]);
+  same('bombs back after a boss', levels('bomb', R.bombsBack), [1, 2, 2, 2]);
+  same('bomb damage', [[false, false], [false, true], [true, false], [true, true]].map(([big, endless]) => Object.values(R.bombDamage(big, endless))), [[220, 130], [220, 130], [800, 400], [550, 300]]);
+
+  // ---- Enemies and pickups ----
+  const { hornet, anvil, pod } = Z.ENEMIES;
+  same('enemy health in the zones', [0, 1, 2].map(tier => R.health(hornet, { tier })), [75, 112.5, 150]);
+  same('bosses and their parts go by heft', [R.health(anvil, { tier: 2 }), R.health(anvil, { tier: 2, heft: 1.5, tough: 9 }), R.health(pod, { tier: 2, heft: 2, tough: 9 })], [2700, 4050, 600]);
+  same('and everything else in endless by tough', R.health(hornet, { tier: 9, heft: 3, tough: 2 }), 150);
+  same('bullet damage rises with the tier, up to a point', [0, 1, 10, 30].map(tier => round(R.bulletDamage(tier, 1))), [12, 14.4, 36, 36]);
+  ok('and is lower on a wide field, where more are fired', R.bulletDamage(1, 2) < R.bulletDamage(1, 1));
+  { const p = { power: 0, armor: 100, maxArmor: 100, bombs: 2, drones: 0 }, odds = more => R.odds({ ...p, ...more }, 6);
+    ok('no repairs at full armor, and most when badly hurt', odds().repair === 0 && odds({ armor: 90 }).repair > 0 && odds({ armor: 40 }).repair > odds({ armor: 90 }).repair);
+    ok('no cannon boosts at +3', odds({ power: 2 }).power > 0 && odds({ power: 3 }).power === 0);
+    ok('no bombs when nearly full, no drones while you have them', odds({ bombs: 4 }).bomb > 0 && odds({ bombs: 5 }).bomb === 0 && odds({ drones: 5 }).drones === 0); }
+  none('every enemy is worth something and has a size', Object.entries(Z.ENEMIES).flatMap(([k, e]) => e.hp > 0 && e.r > 0 && e.value > 0 ? [] : k));
+
+  // ---- The zones ----
+  const gifts = ['power', 'repair', 'shield', 'drones', 'bomb'];
+  const wrong = (tag, L) => L.script.flatMap(e => !Z.ENEMIES[e.type] ? `${tag} unknown ${e.type}` : !(e.Y >= 0 && e.Y < L.length) ? `${tag} ${e.type} at ${e.Y}` : Math.abs(e.x) > 12 ? `${tag} ${e.type} off the side` : e.gift && !gifts.includes(e.gift) ? `${tag} gift ${e.gift}` : []);
+  none('zone enemies exist, and arrive on the field before the boss', Z.LEVELS.flatMap(L => wrong(L.name, L)));
+  ok('zones get tougher in order', Z.LEVELS.every((L, i) => !i || L.tier > Z.LEVELS[i - 1].tier));
+  none('every zone has a boss', Z.LEVELS.flatMap(L => Z.ENEMIES[L.boss]?.boss ? [] : L.name));
+
+  // ---- Endless sectors ----
+  { const bad = [], early = [], themes = new Set(); let last = 0;
+    for (let r = 0; r < 60; r++) { const run = E.begin(r * 977 + 5), again = E.begin(r * 977 + 5), seen = [];
+      for (let n = 1; n <= 30; n++) { run.sector = again.sector = n; const L = E.sector(run), tag = `run ${r} sector ${n}`; themes.add(L.theme);
+        if (JSON.stringify(L) !== JSON.stringify(E.sector(again))) bad.push(`${tag} differs with the same seed`);
+        if (seen.slice(-3).includes(L.theme)) bad.push(`${tag} repeats ${L.theme}`); seen.push(L.theme);
+        if (L.length < 560 || L.length > 640 || L.script.length < 25) bad.push(`${tag} is ${L.length} long with ${L.script.length} enemies`);
+        if (L.land.some(([, h]) => !(h >= 0 && h <= 1)) || L.land.at(-1)[1] !== 0) bad.push(`${tag} land`);
+        if ((n % 3 === 0) === !!L.plan || L.boss !== (L.plan ? 'forged' : Z.LEVELS.find(z => z.theme === L.theme).boss)) bad.push(`${tag} boss ${L.boss}`);
+        if (L.boss === 'citadel' && n < 5) early.push(tag);
+        if (!(L.heft > 0 && L.tough >= 1 && L.tier >= 0)) bad.push(`${tag} strength`);
+        if (r === 0) { if (L.tough <= last) bad.push(`${tag} is no tougher`); last = L.tough; }
+        bad.push(...wrong(tag, L)); } }
+    none('1,800 sectors keep the rules', bad); none('no Citadel before sector 5', early); ok('every theme turns up', themes.size === Z.LEVELS.length); }
+
+  // ---- Made-up bosses ----
+  { const bad = [], used = { hulls: new Set(), kinds: new Set(), last: new Set(), names: new Set() };
+    for (let r = 0; r < 300; r++) { const run = E.begin(r * 577 + 3); let before = '';
+      for (const n of [1, 2, 4, 5, 7, 8, 10, 11]) { run.sector = n; const d = E.sector(run).plan, H = F.HULLS[d.hull], spots = d.pods.map(p => p.at), apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (d.hull === before) bad.push('same hull twice'); before = d.hull;
+        used.hulls.add(d.hull); used.last.add(d.last); used.names.add(d.name); d.pods.forEach(p => used.kinds.add(p.kind));
+        if (/undefined/.test(d.name)) bad.push('name'); if (d.pods.length < 2 || d.pods.length > 6) bad.push(`${d.pods.length} pods`); if (d.groups < 2) bad.push('one kind of pod');
+        for (const p of d.pods) { const P = F.PODS[p.kind]; if (n < (P.from || 1)) bad.push(`early ${p.kind}`); if (P.lone && p.at[0]) bad.push(`${p.kind} off the middle`); if (p.at[0] && !d.pods.some(q => q.kind === p.kind && q.at[0] === -p.at[0] && q.at[1] === p.at[1])) bad.push(`lopsided ${d.hull}`); if (apart(p.at, H.core) < 2.6) bad.push(`pod on the core of ${d.hull}`); }
+        if (spots.some((a, i) => spots.some((b, j) => i < j && apart(a, b) < 2.6))) bad.push(`pods touch on ${d.hull}`);
+        if (Math.abs((d.hp + d.pods.reduce((a, p) => a + p.hp, 0)) / (3000 * (1 + 0.4 * (n - 1)) ** 0.7) - 1) > 1e-6) bad.push('health');
+        if (d.opens < 1 || d.opens >= d.pods.length) bad.push(`opens at ${d.opens} of ${d.pods.length}`); } }
+    none('2,400 made-up bosses keep the rules', bad); ok('every hull, pod and last attack is used', used.hulls.size === Object.keys(F.HULLS).length && used.kinds.size === Object.keys(F.PODS).length && used.last.size === 4 && used.names.size > 150); }
+
+  // ---- Upgrade cards ----
+  { const bad = [], firsts = new Set(); let ran = 0, special = 0;
+    for (let r = 0; r < 400; r++) { const run = E.begin(r * 131 + 7);
+      for (let k = 0; k < 40; k++) { run.bosses = k; const d = E.deal(run), c = d.cards;
+        if (JSON.stringify(d) !== JSON.stringify(E.deal(run))) bad.push('not repeatable');
+        if (c[0].id === 'patch') { ran++; break; }
+        if (!k) firsts.add(c[0].id);
+        if (c.length > 3 || new Set(c.map(x => x.id)).size !== c.length) bad.push('the same card twice');
+        if (k < 5 && new Set(c.map(x => x.group)).size !== 3) bad.push('not one from each tree');
+        if (d.big !== (k > 0 && k % 3 === 0)) bad.push('big deal at the wrong time');
+        for (const x of c) {
+          if (x.id === 'contract') bad.push('credits are no use here'); if (!x.name || !x.note || /undefined|NaN/.test(x.note)) bad.push(`note of ${x.id}`);
+          if (x.id === 'twin' || x.id === 'superBomb') { special++; if (!run.up[x.id === 'twin' ? 'laser' : 'bomb']) bad.push(`${x.id} without its weapon`); continue; }
+          if (x.from !== (run.up[x.id] || 0) || x.level <= x.from || x.level > x.most || x.level - x.from > (d.big ? 2 : 1)) bad.push(`levels of ${x.id}`);
+          if (Z.UPGRADES.some(s => s.options?.some(a => a.id === x.id) && s.options.some(a => a.id !== x.id && run.up[a.id]))) bad.push('both sides of a fork');
+          if (x.id === 'bomb' && +x.note.match(/\d+/)[0] !== R.bombRoom(has({ bomb: x.level }), true)) bad.push('bomb bay note'); if (x.id === 'armor' && +x.note.match(/\d+/)[0] !== R.armor(has({ armor: x.level }))) bad.push('armor note'); }
+        E.take(run, c[Math.floor(Z.hash(r, k, 3) * c.length)]); } }
+    none('cards keep the rules until they run out', bad); ok('and do run out', ran === 400 && special > 100); ok('any weapon can come first', firsts.size === 7); }
+
+  // Cards have to keep up with enemies: how long a hornet lasts against a typical set of them.
+  { const dps = (up, boost) => { const u = has(up), m = Z.MISSILE[u('missile')], rate = R.fireRate(u); return R.cannon(u, boost).reduce((s, [, , d]) => s + R.pierced(u, d), 0) * 8 * rate + (u('wing') ? Z.WING[u('wing')].reduce((s, [, d]) => s + 2 * R.pierced(u, d), 0) * 4 * rate : 0) + (m ? m.n * m.dmg / m.every : 0); };
+    const times = Array.from({ length: 13 }, () => []), one = E.begin(1), tough = times.map((_, n) => n && E.sector(Object.assign(one, { sector: n })).tough);
+    for (let r = 0; r < 400; r++) { const run = E.begin(r * 131 + 7); for (let n = 1; n <= 12; n++) { run.bosses = n - 1; const c = E.deal(run).cards; E.take(run, c[Math.floor(Z.hash(r, n, 3) * c.length)]); times[n].push(75 * tough[n] / dps(run.up, n > 1 ? n + 1 : 1)); } }
+    const middle = n => times[n].sort((a, b) => a - b)[200];
+    ok(`a hornet lasts ${middle(5).toFixed(2)} s in sector 5 and ${middle(12).toFixed(2)} s in sector 12`, middle(5) > 0.5 && middle(12) < 1.3); }
+
+  // ---- Saves ----
+  { const get = new XMLHttpRequest(); get.open('GET', 'js/save.js', false); get.send();
+    const load = saved => { const store = { 'zone-z-save': typeof saved === 'string' ? saved : JSON.stringify(saved) }, z = { ...Z }; new Function('Z', 'localStorage', get.responseText)(z, { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }); return { save: z.save, store }; };
+    const { save: fresh } = load(null); ok('a new player', fresh.data.credits === 0 && fresh.data.unlocked === 1 && !fresh.started() && fresh.data.effects && fresh.data.music);
+    for (const [name, saved] of [['broken', '{oops'], ['a number', '5'], ['a list', '[]'], ['odd values', { version: 6, credits: 'lots', unlocked: -3, upgrades: { cannon: 99, armor: null }, earned: 7, endless: 3 }]]) { const d = load(saved).save.data; ok(`a save that is ${name} still loads`, d.credits === 0 && d.unlocked === 1 && (d.upgrades.cannon || 0) <= 4); }
+    const old = load({ credits: 100, unlocked: 2, upgrades: { cannon: 2, wing: 1, missile: 2 }, earned: { '0clear': true }, sound: false }).save; ok('the first version: keeps the better drones, pays back the others', old.data.credits === 1900 && old.loadout().missile === 2 && !old.loadout().wing && !old.data.effects && !old.data.music);
+    const moved = load({ version: 2, credits: 500, unlocked: 3, upgrades: {}, picks: {}, earned: { '0clear': true, '1clear': true, '2clear': true } }).save.data; same('zones added since move progress along', [Object.keys(moved.earned), moved.unlocked], [['0clear', '1clear', '6clear'], 7]);
+    const now = load({ version: 6, credits: 7, unlocked: 4, upgrades: { bomb: 2 }, picks: { bomb: 'laser' }, earned: {}, endless: { score: 9, sector: 2, distance: 3, time: 4, bosses: 1 }, music: false }); ok('the current version', now.save.data.credits === 7 && now.save.loadout().laser === 2 && now.save.loadout().bomb === undefined && now.save.data.endless.score === 9 && !now.save.data.music && now.save.data.effects);
+    now.save.write(); same('writing and loading changes nothing', load(now.store['zone-z-save']).save.data, now.save.data); now.save.reset(); ok('a reset keeps the settings', now.save.data.credits === 0 && !now.save.started() && !now.save.data.music); }
+  pre.textContent = o.join('\n');
+})();
