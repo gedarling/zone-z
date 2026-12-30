@@ -3,8 +3,9 @@
 param(
   [Parameter(Mandatory)][string]$Suite, [string]$Query = '', [string]$Name = '',
   [switch]$Picture, [int]$W = 1600, [int]$H = 900, [switch]$Phone,
-  [string]$Root = (Split-Path $PSScriptRoot), [int]$Seconds = 280)
+  [string]$Root = '', [int]$Seconds = 280)
 if (-not $Name) { $Name = $Suite }
+if (-not $Root) { $Root = Split-Path $PSScriptRoot } # not known yet while the settings are read
 if (-not $Picture) { return (& "$PSScriptRoot\many.ps1" @(@{ Suite = $Suite; Query = $Query; Name = $Name; Root = $Root }) -W $W -H $H -Seconds $Seconds).Text }
 
 . "$PSScriptRoot\browser.ps1"
