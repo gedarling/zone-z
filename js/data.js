@@ -52,7 +52,7 @@ Z.TREES = [
     id: 'utility', name: 'Utility',
     steps: [
       { id: 'engine', name: 'Engine', costs: [800, 1700, 3000], notes: ['12% faster', '24% faster', '36% faster'] },
-      { id: 'magnet', name: 'Salvage magnet', costs: [600, 1400], notes: ['Pull pickups from further away', 'Pull pickups from most of the screen'] },
+      { id: 'magnet', name: 'Salvage magnet', costs: [600, 1400], notes: ['Pull power-ups from further away', 'Pull power-ups from most of the screen'] },
       {
         id: 'systems', costs: [900, 1800, 3200],
         options: [
@@ -125,7 +125,7 @@ Z.ENEMIES = {
   lancer: { hp: 95, r: 1.4, value: 150, drop: 0.35 },
   hammer: { hp: 130, r: 1.7, value: 190, drop: 0.4 },
   pinwheel: { hp: 120, r: 1.6, value: 190, drop: 0.4 },
-  transport: { hp: 190, r: 2.0, value: 250, drop: 0.3, salvage: 4 },
+  transport: { hp: 190, r: 2.0, value: 250, drop: 0.3, salvage: 200 },
   missile: { hp: 5, r: 0.5, value: 5, drop: 0 },
   mine: { hp: 14, r: 0.8, value: 15, drop: 0.02 },
   turret: { hp: 32, r: 1.25, value: 70, drop: 0.12, ground: true },
@@ -137,17 +137,17 @@ Z.ENEMIES = {
   // Fires a salvo of shells that each blast a wide circle.
   flakcannon: { hp: 95, r: 1.45, value: 170, drop: 0.25, ground: true },
   // Its light calls down a shell on you if you stay in it.
-  searchlight: { hp: 70, r: 1.4, value: 130, drop: 0.12, ground: true, salvage: 4 },
+  searchlight: { hp: 70, r: 1.4, value: 130, drop: 0.12, ground: true, salvage: 200 },
   // Ships live on the water. A submarine can only be hit while it is up.
   submarine: { hp: 60, r: 1.35, value: 140, drop: 0.2, ground: true, sea: true },
-  freighter: { hp: 75, r: 1.2, value: 130, drop: 0.12, ground: true, sea: true, salvage: 4 },
+  freighter: { hp: 75, r: 1.2, value: 130, drop: 0.12, ground: true, sea: true, salvage: 200 },
   // Flies low, just over the clouds, so it can only be hit from low flight.
-  raider: { hp: 42, r: 1.15, value: 110, drop: 0.14, low: true, salvage: 2 },
+  raider: { hp: 42, r: 1.15, value: 110, drop: 0.14, low: true, salvage: 100 },
   // Mines on balloons, strung together with live wire. Popping one cuts the wires on it.
   balloon: { hp: 26, r: 0.95, value: 35, drop: 0.05 },
-  relay: { hp: 60, r: 1.4, value: 120, drop: 0.12, ground: true, salvage: 4 },
-  depot: { hp: 45, r: 1.4, value: 100, drop: 0.1, ground: true, salvage: 3 },
-  generator: { hp: 80, r: 1.4, value: 140, drop: 0.15, ground: true, salvage: 4 },
+  relay: { hp: 60, r: 1.4, value: 120, drop: 0.12, ground: true, salvage: 200 },
+  depot: { hp: 45, r: 1.4, value: 100, drop: 0.1, ground: true, salvage: 150 },
+  generator: { hp: 80, r: 1.4, value: 140, drop: 0.15, ground: true, salvage: 200 },
   anvil: { hp: 2700, r: 2, value: 1500, boss: 'Anvil', circles: [[0, 1.5, 1.5], [0, -1.5, 1.5], [-3, -0.4, 1.2], [3, -0.4, 1.2], [-5.4, -0.8, 1.2], [5.4, -0.8, 1.2]] },
   leviathan: { hp: 3800, r: 3.4, value: 2500, boss: 'Leviathan', guns: 'arm' },
   arm: { hp: 560, r: 1.5, value: 250, drop: 0.35, part: true },

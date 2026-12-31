@@ -48,7 +48,7 @@ Z.game = (() => {
     Object.assign(S, {
       level, tier: level.tier, fierce: Math.min(level.tier, 3), terrain: Z.makeTerrain(level), queue: populate(level),
       dist: 0, phase: 'fly', phaseTime: 0, done: false, boss: null, bossHp: 0, wreck: null,
-      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sparks: [], rings: [], bolts: [], debris: [],
+      enemies: [], shots: [], rounds: [], seekers: [], beams: [], shells: [], pickups: [], sums: [], sparks: [], rings: [], bolts: [], debris: [],
       dark: 0, pace: 1, shake: 0,
       spawned: 0, killed: 0, targets: 0, rockHits: 0,
     });
@@ -1609,9 +1609,10 @@ Z.game = (() => {
       return;
     }
     S.beams = S.beams.filter(b => b.e !== e);
-    const worth = e.launched ? 10 : info.value; // a boss is not a bank
-    earn(worth);
+    const worth = e.launched ? 10 : info.value, salvage = e.launched ? 0 : info.salvage || 0; // a boss is not a bank
+    earn(worth + salvage);
     score(worth);
+    if (salvage) { S.sums.push({ x: e.x, y: e.y, n: Math.round(R.pay(S.up, worth + salvage)), t: 0, life: 1.3 }); sfx('credit'); }
     if (counts(e)) {
       S.killed++;
       if (S.run) S.run.kills++;
@@ -1625,7 +1626,6 @@ Z.game = (() => {
     if (e.type === 'pod') { e.parent.smoke.push(e.home); S.shake = Math.max(S.shake, 0.7); }
     if (e.type === 'gunmount') { e.parent.smoke.push(MOUNTS[e.slot]); S.shake = Math.max(S.shake, 0.8); }
     explode(e.x, e.y, clamp(info.r * 1.1, 0.7, 3));
-    for (let i = 0; i < (e.launched ? 0 : info.salvage || 0); i++) drop('credit', e.x + rand(-1, 1), e.y + rand(-1, 1));
     if (e.elite) drop(choosePower(), e.x, e.y);
     if (e.elite === 'last') { S.shells.push({ x0: e.x, y0: e.y, x: e.x, y: e.y, t: 0, life: Z.ELITE.fuse, ring: Z.ELITE.ring }); sfx('charge'); }
     if (e.gift) drop(e.gift, e.x, e.y);
@@ -1633,6 +1633,23 @@ Z.game = (() => {
       S.luck += R.luck(S.up, info.drop);
       if (S.luck >= 1 && info.drop) { S.luck -= 1; drop(choosePower(), e.x, e.y); }
     }
+  }
+
+  // ==== Amounts =============================================================
+  // Numbers drawn on the field: strokes on a grid 2 wide and 4 high, y up.
+  const FIGURES = {
+    '+': [[0, 2, 2, 2], [1, 1, 1, 3]],
+    0: [[0, 0, 2, 0], [2, 0, 2, 4], [2, 4, 0, 4], [0, 4, 0, 0]], 1: [[1, 0, 1, 4], [1, 4, 0.3, 3.3]],
+    2: [[0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2], [0, 2, 0, 0], [0, 0, 2, 0]], 3: [[0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0], [0.4, 2, 2, 2]],
+    4: [[0, 4, 0, 1.6], [0, 1.6, 2, 1.6], [2, 4, 2, 0]], 5: [[2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2], [2, 2, 2, 0], [2, 0, 0, 0]],
+    6: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0], [2, 0, 2, 2], [2, 2, 0, 2]], 7: [[0, 4, 2, 4], [2, 4, 0.7, 0]],
+    8: [[0, 0, 2, 0], [2, 0, 2, 4], [2, 4, 0, 4], [0, 4, 0, 0], [0, 2, 2, 2]], 9: [[2, 2, 0, 2], [0, 2, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0]],
+  };
+  function sum(n, x, y, alpha) {
+    const text = `+${n}`, size = 0.27, step = 3.1 * size, wide = (text.length - 1) * step + 2 * size, left = clamp(x - wide / 2, -FW + 0.6, FW - 0.6 - wide);
+    for (const [w, c] of [[0.44, INK], [0.17, WHITE]]) [...text].forEach((f, i) => {
+      for (const [x0, y0, x1, y1] of FIGURES[f]) bar(NORMAL, left + i * step + (x0 + x1) / 2 * size, y + (y0 + y1) / 2 * size, Math.hypot(x1 - x0, y1 - y0) * size + w, w, Math.atan2(y1 - y0, x1 - x0), c, alpha);
+    });
   }
 
   // ==== Pickups =============================================================
@@ -1645,7 +1662,6 @@ Z.game = (() => {
   const drop = (kind, x, y) => S.pickups.push({ kind, x: clamp(x, -FW + 1.5, FW - 1.5), y, vx: rand(-2, 2), vy: rand(1, 4), t: 0 });
 
   const PICKUPS = {
-    credit: { act: () => earn(50) },
     power: { name: p => p.power < R.FULL_BOOST || S.run ? 'Cannon boosted' : 'Cannon already at full boost, +200 credits', act: p => { if (p.power < R.FULL_BOOST || S.run) p.power++; else earn(200); } },
     repair: { name: 'Armor repaired', act: p => { p.armor = Math.min(p.maxArmor, p.armor + 35); } },
     shield: { name: 'Shield full, +30 for 6 seconds', act: p => { p.shield = p.maxShield + 30; p.shieldDelay = 6; } },
@@ -1675,8 +1691,9 @@ Z.game = (() => {
         k.gone = true;
         const { name, act } = PICKUPS[k.kind], text = typeof name === 'function' ? name(p) : name;
         act(p);
-        if (k.kind === 'credit') sfx('credit');
-        else { sfx('pickup'); pulse(p.x, p.y, 3, GREEN); S.hooks.toast(text); }
+        sfx('pickup');
+        pulse(p.x, p.y, 3, GREEN);
+        S.hooks.toast(text);
       }
       if (k.y < view.bottom - 2) k.gone = true;
     }
@@ -1865,7 +1882,7 @@ Z.game = (() => {
       s.a += s.spin * dt;
       if (s.t > s.life) s.gone = true;
     }
-    for (const r of [...S.rings, ...S.bolts]) if ((r.t += dt) > r.life) r.gone = true;
+    for (const r of [...S.rings, ...S.bolts, ...S.sums]) if ((r.t += dt) > r.life) r.gone = true;
 
     if (S.wreck) { // the boss comes apart over a couple of seconds
       const w = S.wreck;
@@ -1873,7 +1890,7 @@ Z.game = (() => {
       w.t += dt;
     }
 
-    for (const key of ['enemies', 'rounds', 'seekers', 'shots', 'shells', 'beams', 'pickups', 'sparks', 'rings', 'bolts', 'debris']) {
+    for (const key of ['enemies', 'rounds', 'seekers', 'shots', 'shells', 'beams', 'pickups', 'sums', 'sparks', 'rings', 'bolts', 'debris']) {
       if (S[key].some(o => o.gone)) S[key] = S[key].filter(o => !o.gone);
     }
 
@@ -2178,13 +2195,8 @@ Z.game = (() => {
       }
     }
 
-    // Pickups: green hexagons with a white symbol; salvage is a gold diamond.
+    // Pickups: green hexagons with a white symbol.
     for (const k of S.pickups) {
-      if (k.kind === 'credit') {
-        ngon(NORMAL, k.x, k.y, 0.55, 4, t * 2, INK);
-        ngon(NORMAL, k.x, k.y, 0.4, 4, t * 2, GOLD);
-        continue;
-      }
       const prize = k.kind === 'twinlaser' || k.kind === 'superbomb', r = (prize ? 1.6 : 1.15) + Math.sin(t * 6) * 0.06;
       if (prize) ngon(GLOW, k.x, k.y, 2.6 + Math.sin(t * 6) * 0.3, 12, t, GOLD, 0.45);
       ngon(NORMAL, k.x, k.y, r + 0.32, 6, t * 0.8, INK);
@@ -2192,6 +2204,9 @@ Z.game = (() => {
       ngon(NORMAL, k.x, k.y, r, 6, t * 0.8, Z.rgb(prize ? '#b8480f' : '#12924f'));
       ICONS[k.kind](k.x, k.y);
     }
+
+    // What a wreck with salvage paid, rising from it.
+    for (const m of S.sums) sum(m.n, m.x, m.y + (calm ? 1 : 0.4 + 1.8 * (1 - (1 - m.t / m.life) ** 2)), Math.min(1, (m.life - m.t) * 4));
 
     // Brackets mark ground targets your guns can reach right now.
     if (p.low) for (const e of S.enemies) {
