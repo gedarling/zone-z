@@ -24,6 +24,7 @@ A browser shooter in plain HTML, CSS and JavaScript with WebGL. `README.md` cove
 - **Losing:** being shot down sends you to the hangar with your credits.
 - **Endless mode:** hangar purchases don't count, only the cards picked during the run. Only credits earned in the run (`S.credits`) can be spent in it, never the hangar's, so nobody can buy a high score with savings. Prices are `prices` in `js/rules.js`. Every third sector has the zone's own boss, and the rest have made-up ones. Enemy health (`tough` in `js/rules.js`) has to stay in step with what the cards and cannon boosts add, until about sector 28, when mostly stat cards are left. The unit tests check this. Cards that only endless has are `Z.EXTRAS` and `Z.STATS` in `js/data.js`, and elites (`Z.ELITE`) start in sector 10. How long a run should last is still being worked out, so ask rather than assume a target.
 
+- **Credits:** paid at once, never as something to collect. Amounts carry the credit symbol, a Z with a bar through it, drawn by `COIN` in `js/ui.js` and `FIGURES` in `js/game.js`. Scores don't.
 - **Locker:** a navy dress uniform, close up on one shoulder. Patches are like good flags: two or three flat colors and one shape a child could draw. Ranks are counted bars, chevrons and gems, like real insignia. Nothing earned is ever taken away, so records only go up.
 
 ## Things that are easy to break

@@ -6,7 +6,7 @@ if (location.search.includes('seed=1') && !sessionStorage.s) { sessionStorage.s 
 const d = Z.save.data, part = id => { document.querySelector(`[data-id=${id}]`).click(); return $('buy'); }, off = () => $('buy').getAttribute('aria-disabled') === 'true';
 if (location.search.includes('seed=1')) {
   const L = Z.save.loadout(); ok('old save: keeps missile drones 2, drops gun drones, refunds 1800: ' + JSON.stringify(L) + d.credits, L.missile === 2 && L.wing === undefined && d.credits === 1900 && L.shield === 1 && L.armor === 3 && L.magnet === 2 && L.bomb === 1 && d.unlocked === 2 && d.effects === false && d.music === false && d.sound === undefined);
-  $('play').click(); part('shield'); ok('owned shield can be used and bought though the fork above is empty', $('buy').textContent.includes('2,100') && $('detail-level').textContent === 'Level 1 of 4');
+  $('play').click(); part('shield'); ok('credits carry their symbol', $('buy').querySelector('.coin') && $('wallet').querySelector('.coin')); ok('owned shield can be used and bought though the fork above is empty', $('buy').textContent.includes('2,100') && $('detail-level').textContent === 'Level 1 of 4');
   d.credits = 9999; part('shield').click(); ok('converted save is written once', raw().version === 7 && raw().credits === 7899 && raw().upgrades.shield === 2);
   pre.textContent = o.join('\n'); return; }
 d.credits = 10000; $('play').click();

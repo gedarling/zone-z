@@ -5,6 +5,10 @@ Z.ui = (() => {
   const $ = id => document.getElementById(id);
   const save = Z.save.data;
   const money = n => Math.round(n).toLocaleString('en-US');
+  // The credit symbol, a Z with a bar through it. js/game.js draws the same one on the field.
+  const COIN = '<svg class="coin" viewBox="0 0 22 24" role="img" aria-label="Credits"><path d="M4 4h14L4 20h14M1.500 12h19"/><path d="M4 4h14L4 20h14M1.500 12h19"/></svg>';
+  const cash = n => `<span class="cash">${COIN}${money(n)}</span>`; // for innerHTML
+  const rich = (tag, cls, html) => Object.assign(document.createElement(tag), { className: cls, innerHTML: html });
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -65,7 +69,7 @@ Z.ui = (() => {
     const list = el('ul');
     for (const o of objectives(zone)) {
       const li = el('li');
-      li.append(el('span', '', o.label), el('span', 'num', money(o.pays)));
+      li.append(el('span', '', o.label), rich('span', 'num', cash(o.pays)));
       list.append(li);
     }
     $('brief').replaceChildren(el('p', '', Z.LEVELS[zone].brief), list);
@@ -75,7 +79,7 @@ Z.ui = (() => {
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const row = (label, value, cls = '') => {
     const li = el('li', cls);
-    li.append(el('span', '', label), el('span', 'num', value));
+    li.append(el('span', '', label), rich('span', 'num', value));
     return li;
   };
   const longest = (r = save.endless) => r && [['Sector reached', r.sector], ['Distance', `${money(Z.endless.km(r.distance))} km`], ['Time', clock(r.time)], ['Bosses beaten', r.bosses], ...(r.rebuys ? [['Times bought back in', r.rebuys]] : [])];
@@ -125,13 +129,13 @@ Z.ui = (() => {
   function drawShop(run, first, buy) {
     $('shop').hidden = first;
     if (first) return;
-    $('purse-left').textContent = `${money(Z.game.state.credits)} credits`;
+    $('purse-left').innerHTML = cash(Z.game.state.credits);
     $('wares').replaceChildren(...Z.game.shop().map(o => {
       const b = el('button', 'quiet');
       b.type = 'button';
       b.dataset.buy = o.id;
       b.disabled = !o.can;
-      b.append(el('span', '', o.name), el('span', 'num', o.left ? money(o.price) : ''));
+      b.append(el('span', '', o.name), rich('span', 'num', o.left ? cash(o.price) : ''));
       b.onclick = () => {
         if (!buy(o.id)) return;
         drawShop(run, first, buy);
@@ -152,8 +156,8 @@ Z.ui = (() => {
     const n = S.run.sector;
     $('fallen-title').textContent = `Shot down in sector ${n}`;
     $('fallen-text').textContent = `Buy back in and carry on from here, with full armor and shield.${S.was === 'boss' ? ' The boss stays damaged.' : ''} You keep your upgrades${S.player.power > 1 ? ', but lose half your cannon boosts' : ''}.`;
-    $('fallen-list').replaceChildren(row('You have', money(S.credits)), row('Left over', money(S.credits - price), 'top'));
-    $('buy-back').textContent = `Buy back in for ${money(price)}`;
+    $('fallen-list').replaceChildren(row('You have', cash(S.credits)), row('Left over', cash(S.credits - price), 'top'));
+    $('buy-back').innerHTML = `Buy back in for ${cash(price)}`;
   }
 
   // The end of an endless run.
@@ -164,8 +168,8 @@ Z.ui = (() => {
     Z.save.write();
     $('result-title').textContent = `${down ? 'Shot down' : 'Run ended'} in sector ${run.sector}`;
     $('result-text').textContent = best && far ? 'Your best score and your longest run.' : best ? 'Your best score.' : far ? 'Your longest run.' : `Your best score is ${money(old.score)}.`;
-    $('ledger').replaceChildren(row('Score', money(score), 'top'), ...longest(now).slice(1).map(([label, value]) => row(label, value)), row('Kills', money(run.kills)), ...(run.spent ? [row('Credits spent', money(run.spent))] : []));
-    $('result-total').textContent = money(credits);
+    $('ledger').replaceChildren(row('Score', money(score), 'top'), ...longest(now).slice(1).map(([label, value]) => row(label, value)), row('Kills', money(run.kills)), ...(run.spent ? [row('Credits spent', cash(run.spent))] : []));
+    $('result-total').innerHTML = cash(credits);
     $('result-earned').textContent = run.spent ? 'Credits left over' : 'Credits earned';
     show('result');
   }
@@ -200,7 +204,7 @@ Z.ui = (() => {
   const nameOf = step => step.options ? step.options.map(o => o.name).join(' or ') : step.name;
 
   function drawHangar(focus) {
-    $('wallet').textContent = money(save.credits);
+    $('wallet').innerHTML = cash(save.credits);
     const tab = partOf(chosen).tree.id;
     $('tabs').replaceChildren(...Z.TREES.map(tree => {
       const b = el('button', '', tree.name);
@@ -253,7 +257,7 @@ Z.ui = (() => {
     if (step.options && !active) lines.push(swap ? 'Keeps the same level.' : 'Equip one side of a fork. Swapping is free.');
     $('detail-text').replaceChildren(...lines.map(t => el('span', '', t)));
     const b = $('buy'), can = swap || (isOpen(p) && !max && save.credits >= cost);
-    b.textContent = swap ? 'Swap to this' : max ? 'Fully upgraded' : !isOpen(p) ? `Needs ${nameOf(p.before)}` : can ? `Buy for ${money(cost)}` : `${money(cost)} credits`;
+    b.innerHTML = swap ? 'Swap to this' : max ? 'Fully upgraded' : !isOpen(p) ? `Needs ${nameOf(p.before)}` : can ? `Buy for ${cash(cost)}` : cash(cost);
     b.setAttribute('aria-disabled', !can);
     b.onclick = () => {
       if (!can) return;
@@ -298,10 +302,10 @@ Z.ui = (() => {
       : 'You keep what you earned. Upgrade and go again.';
     $('ledger').replaceChildren(...rows.map(([label, amount, met]) => {
       const li = el('li', met ? '' : 'missed');
-      li.append(el('span', '', label), el('span', 'num', met ? money(amount) : 'Missed'));
+      li.append(el('span', '', label), rich('span', 'num', met ? cash(amount) : 'Missed'));
       return li;
     }));
-    $('result-total').textContent = money(total);
+    $('result-total').innerHTML = cash(total);
     show('result');
   }
 
@@ -332,8 +336,8 @@ Z.ui = (() => {
     set('over', Math.max(0, Math.ceil(p.shield - p.maxShield)), v => { document.querySelector('.shield').classList.toggle('over', v > 0); document.querySelector('.shield span').textContent = v ? `Shield +${v}` : 'Shield'; });
     set('armor', Math.round(p.armor / p.maxArmor * 100) / 100, v => { width('armor')(v); document.querySelector('.armor').classList.toggle('low', v < 0.3); });
     const { run } = S, T = S.level.target;
-    set('credits', run ? Math.floor(run.score) : S.credits, v => { $('credits').textContent = money(v); });
-    set('purse', run ? S.credits : -1, v => { $('purse').textContent = v < 0 ? '' : `${money(v)} credits`; });
+    set('credits', run ? `score ${Math.floor(run.score)}` : S.credits, v => { $('credits').innerHTML = run ? money(Math.floor(run.score)) : cash(v); });
+    set('purse', run ? S.credits : -1, v => { $('purse').innerHTML = v < 0 ? '' : cash(v); });
     set('fade', !!run && S.phase === 'won' && S.phaseTime > 2.8, v => { $('fade').classList.toggle('on', v); }); // cleared by fadeIn
     const noun = T && { depot: 'Depots', transport: 'Supply planes', freighter: 'Supply ships', relay: 'Relays', raider: 'Raiders', searchlight: 'Searchlights', generator: 'Generators' }[T.kind];
     set('target', run ? `Sector ${run.sector}, points x${run.sector}` : `${noun} ${Math.min(S.targets, T.need)} of ${T.need}`, v => { $('target').textContent = v; });

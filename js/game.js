@@ -1638,7 +1638,7 @@ Z.game = (() => {
   // ==== Amounts =============================================================
   // Numbers drawn on the field: strokes on a grid 2 wide and 4 high, y up.
   const FIGURES = {
-    '+': [[0, 2, 2, 2], [1, 1, 1, 3]],
+    Z: [[0, 4, 2.2, 4], [2.2, 4, 0, 0], [0, 0, 2.2, 0], [-0.4, 2, 2.6, 2]], // credits: a Z with a bar, as in js/ui.js
     0: [[0, 0, 2, 0], [2, 0, 2, 4], [2, 4, 0, 4], [0, 4, 0, 0]], 1: [[1, 0, 1, 4], [1, 4, 0.3, 3.3]],
     2: [[0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2], [0, 2, 0, 0], [0, 0, 2, 0]], 3: [[0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0], [0.4, 2, 2, 2]],
     4: [[0, 4, 0, 1.6], [0, 1.6, 2, 1.6], [2, 4, 2, 0]], 5: [[2, 4, 0, 4], [0, 4, 0, 2], [0, 2, 2, 2], [2, 2, 2, 0], [2, 0, 0, 0]],
@@ -1646,9 +1646,9 @@ Z.game = (() => {
     8: [[0, 0, 2, 0], [2, 0, 2, 4], [2, 4, 0, 4], [0, 4, 0, 0], [0, 2, 2, 2]], 9: [[2, 2, 0, 2], [0, 2, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0]],
   };
   function sum(n, x, y, alpha) {
-    const text = `+${n}`, size = 0.27, step = 3.1 * size, wide = (text.length - 1) * step + 2 * size, left = clamp(x - wide / 2, -FW + 0.6, FW - 0.6 - wide);
-    for (const [w, c] of [[0.44, INK], [0.17, WHITE]]) [...text].forEach((f, i) => {
-      for (const [x0, y0, x1, y1] of FIGURES[f]) bar(NORMAL, left + i * step + (x0 + x1) / 2 * size, y + (y0 + y1) / 2 * size, Math.hypot(x1 - x0, y1 - y0) * size + w, w, Math.atan2(y1 - y0, x1 - x0), c, alpha);
+    const text = `Z${n}`, size = 0.27, step = 3.1 * size, gap = 0.8 * size, wide = (text.length - 1) * step + 2 * size + gap, left = clamp(x - wide / 2, -FW + 0.6, FW - 0.6 - wide);
+    for (const [w, c] of [[0.44, INK], [0.17, null]]) [...text].forEach((f, i) => {
+      for (const [x0, y0, x1, y1] of FIGURES[f]) bar(NORMAL, left + i * step + (i && gap) + (x0 + x1) / 2 * size, y + (y0 + y1) / 2 * size, Math.hypot(x1 - x0, y1 - y0) * size + w, w, Math.atan2(y1 - y0, x1 - x0), c || (i ? WHITE : GOLD), alpha);
     });
   }
 
