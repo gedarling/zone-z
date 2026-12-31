@@ -80,7 +80,7 @@ Z.endless = (() => {
   const CITADEL_FROM = 5; // it is a long fight, so not too soon
   const handMade = n => n % 3 === 0; // the other bosses are made up by Z.forge
 
-  const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], hull: '', up: {}, score: 0, bosses: 0, kills: 0, distance: 0, prize: false,
+  const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], hull: '', said: [], up: {}, score: 0, bosses: 0, kills: 0, distance: 0, prize: false,
     redeals: 0, shown: [], rebuys: 0, solo: 0, spent: 0 }); // redeals and shown: since the last boss. solo: the sector of the first buy-back
 
   // Bosses were made for planes at different points in the game. This brings their health
@@ -141,7 +141,7 @@ Z.endless = (() => {
     }
 
     // Made-up bosses are a little quicker to beat than hand-made ones, which are the big events.
-    const plan = handMade(n) ? null : Z.forge.design(n, zone.theme, Z.rules.bossHealth(n), roll, run.hull);
+    const plan = handMade(n) ? null : Z.forge.design(n, zone.theme, Z.rules.bossHealth(n), roll, run.hull, run.said);
     if (plan) run.hull = plan.hull;
     return {
       name: `Sector ${n}`, place: zone.name, theme: zone.theme, palette: zone.palette, boss: plan ? 'forged' : zone.boss, plan, heft: plan ? 1 : heft(zone.boss, n),

@@ -149,6 +149,14 @@
   { const older = more => load({ version: 6, unlocked: 7, earned: {}, endless: { score: 9, sector: 28, distance: 3, time: 4, bosses: 27, ...more } }).save.data.endless;
     same('an older save: its longest run counts for the ribbons, and without buying back in if it did not', [older(), older({ rebuys: 1 })].map(e => [e.deep, e.solo]), [[28, 28], [28, 0]]); }
 
+  // ---- Names of made-up bosses ----
+  { const bad = [], all = [...Object.values(F.FIRST), ...Object.values(F.SECOND)].flat(), seen = new Set();
+    same('names: words for every zone and hull, none listed twice', [Object.keys(F.FIRST).sort(), Object.keys(F.SECOND).sort(), new Set(all).size], [Z.LEVELS.map(l => l.theme).sort(), Object.keys(F.HULLS).sort(), all.length]);
+    for (let seed = 1; seed <= 40; seed++) { const run = E.begin(seed), used = {};
+      for (run.sector = 1; run.sector <= 40; run.sector++) { const { plan } = E.sector(run); if (!plan) continue; const [a, b] = plan.name.split(' '); seen.add(a).add(b);
+        for (const [w, list] of [[a, F.FIRST[plan.theme]], [b, F.SECOND[plan.hull]]]) { if (!list.includes(w)) bad.push(`${plan.name} on a ${plan.hull} in ${plan.theme}`); if ((used[w] || 0) > Math.min(...list.map(x => used[x] || 0))) bad.push(`${w} back too soon`); used[w] = (used[w] || 0) + 1; } } }
+    none('names fit the zone and hull, and words take turns', bad); same('every word gets used', all.filter(w => !seen.has(w)), []); }
+
   // ---- Endless records ----
   { const run = more => ({ score: 100.7, sector: 9, distance: 900, bosses: 8, rebuys: 0, solo: 0, ...more }), first = E.record(null, run(), 60).saved;
     same('the first run sets every record', first, { sector: 9, distance: 900, time: 60, bosses: 8, rebuys: 0, score: 100, deep: 9, solo: 9 });

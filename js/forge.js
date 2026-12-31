@@ -87,12 +87,34 @@ Z.forge = (() => {
     fortress: paint('#ff6a3a', '#ff9a75', '#8a2f12', '#ffe94a'),
   };
 
-  const FIRST = ['Iron', 'Pale', 'Ashen', 'Hollow', 'Crimson', 'Silent', 'Broken', 'Gilded', 'Bitter', 'Burning', 'Restless', 'Sunken', 'Final', 'Jagged'];
-  const SECOND = ['Vulture', 'Mantis', 'Halberd', 'Widow', 'Shrike', 'Colossus', 'Harrow', 'Jackal', 'Tempest', 'Sovereign', 'Scythe', 'Monarch', 'Goliath', 'Reaper'];
+  // A name is a word for the zone, then one for the hull that hints at how it attacks.
+  const FIRST = {
+    canyon: ['Jagged', 'Broken', 'Scorched', 'Dusty', 'Smouldering'],
+    floes: ['Frozen', 'Bitter', 'Pale', 'Hollow', 'Shivering'],
+    harbor: ['Sunken', 'Ironclad', 'Drowned', 'Rusted', 'Abyssal'],
+    jungle: ['Feral', 'Silent', 'Venomous', 'Thorned', 'Lurking'],
+    clouds: ['Gilded', 'Howling', 'Soaring', 'Radiant', 'Stormborn'],
+    city: ['Restless', 'Burning', 'Electric', 'Neon', 'Sleepless'],
+    fortress: ['Final', 'Ashen', 'Grim', 'Ruthless', 'Dread'],
+  };
+  const SECOND = {
+    bomber: ['Goliath', 'Colossus', 'Behemoth', 'Mammoth', 'Titan', 'Thunderhead'], // carpet bombing
+    wing: ['Shrike', 'Vulture', 'Condor', 'Kestrel', 'Raven', 'Scythe'], // a swoop
+    twin: ['Mantis', 'Scorpion', 'Mandible', 'Vise', 'Gemini', 'Jackal'], // a pincer
+    ring: ['Cyclone', 'Maelstrom', 'Vortex', 'Tempest', 'Halo', 'Corona'], // a pinwheel
+    gunship: ['Juggernaut', 'Minotaur', 'Rhino', 'Halberd', 'Harpoon', 'Bull'], // a charge
+  };
 
-  // Draw up the boss for sector n. `roll` gives numbers from 0 to 1, and `not` is a hull to leave out.
-  function design(n, theme, health, roll, not) {
+  // Draw up the boss for sector n. `roll` gives numbers from 0 to 1, `not` is a hull to
+  // leave out, and `said` lists the name words used so far in the run, which this adds to.
+  function design(n, theme, health, roll, not, said = []) {
     const pick = list => list[Math.floor(roll() * list.length)], take = list => list.splice(Math.floor(roll() * list.length), 1)[0];
+    // No word comes back until the rest of its list has been used.
+    const word = list => {
+      const uses = w => said.filter(x => x === w).length, least = Math.min(...list.map(uses)), w = pick(list.filter(x => uses(x) === least));
+      said.push(w);
+      return w;
+    };
     const hull = pick(Object.keys(HULLS).filter(h => h !== not)), H = HULLS[hull];
     let budget = Math.min(9, 3 + 0.7 * n);
     const slots = [...H.pairs], used = new Set(), groups = [];
@@ -110,7 +132,7 @@ Z.forge = (() => {
     if (groups.length < 2) fit(H.centre, 1); // always more than one kind of trouble
     const pods = groups.flatMap((g, group) => g.at.map(at => ({ kind: g.kind, at, group })));
     return {
-      hull, theme, name: `${pick(FIRST)} ${pick(SECOND)}`, last: pick(LAST), groups: groups.length,
+      hull, theme, name: `${word(FIRST[theme])} ${word(SECOND[hull])}`, last: pick(LAST), groups: groups.length,
       pods: pods.map(p => ({ ...p, hp: health * 0.55 / pods.length })), hp: health * 0.45,
       opens: Math.floor(pods.length / 2), // the core opens when this many pods are left
       pairUp: n >= 5 && groups.length > 2, // from here two groups fire at a time
@@ -134,5 +156,5 @@ Z.forge = (() => {
     m.forged = b.done();
   }
 
-  return { HULLS, PODS, design, fit };
+  return { HULLS, PODS, FIRST, SECOND, design, fit };
 })();

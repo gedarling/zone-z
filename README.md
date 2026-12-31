@@ -71,7 +71,7 @@ Add an entry to `Z.LEVELS` in `js/data.js`:
 - `script` lists what appears and where. `one` places a single enemy, `line` a row, and `stream` a column. `x` runs from -12 to 12 and stretches to fit wide screens. `gift` makes an enemy drop a chosen power-up.
 - `target` is the zone's objective, and `boss` names an entry in `Z.ENEMIES`.
 
-A new zone also needs an entry for its theme in `js/endless.js` if the theme is new, and a flag for its patch in `FLAGS` in `js/locker.js`: a few flat colors and one simple shape. The sash is full with seven patches, so an eighth needs them moved closer together.
+A new zone also needs, if its theme is new, an entry for the theme in `js/endless.js`, words for its made-up bosses in `FIRST` in `js/forge.js`, and a flag for its patch in `FLAGS` in `js/locker.js`: a few flat colors and one simple shape. The sash is full with seven patches, so an eighth needs them moved closer together.
 
 A new enemy needs stats in `Z.ENEMIES`, a model in `js/models.js`, and a function in `BRAINS` in `js/game.js`, all under the same name.
 
