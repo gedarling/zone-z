@@ -33,7 +33,7 @@ Z.game = (() => {
       player: {
         x: 0, y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0,
         armor, maxArmor: armor, shield, maxShield: shield, shieldDelay: 0,
-        safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: R.bombs(up), flash: 0, laser: 0, lasing: 0, reach: [], twin: false, superBomb: false, burn: 0,
+        safe: 2.5, gun: 0, wing: 0, missile: 1, power: 0, drones: 0, low: false, depth: 0, slide: 0, bombs: R.bombs(up), flash: 0, struck: null, laser: 0, lasing: 0, reach: [], twin: false, superBomb: false, burn: 0,
         wingmen: formation(upgrades).map(newDrone),
       },
     };
@@ -217,12 +217,15 @@ Z.game = (() => {
   }
 
   // ==== Player ==============================================================
-  function hurt(amount, sound = 'hurt') {
+  const STRUCK = 0.55; // how long the shield stays lit where it was hit
+  // `from` is the direction it came from, if it has one. The shield lights up on that side.
+  function hurt(amount, sound = 'hurt', from = null) {
     const p = S.player;
     if (p.safe > 0 || S.phase === 'dead' || S.phase === 'won') return false;
     amount *= R.guard(S.up);
     const soaked = Math.min(p.shield, amount);
     p.shield -= soaked;
+    if (soaked) p.struck = { from, t: 0 };
     p.armor -= amount - soaked;
     p.shieldDelay = 3;
     p.safe = 0.45;
@@ -243,6 +246,8 @@ Z.game = (() => {
     }
     return true;
   }
+
+  const side = o => Math.atan2(o.y - S.player.y, o.x - S.player.x); // which side of you it is on
 
   const bombRoom = () => R.bombRoom(S.up, !!S.run);
   const addBombs = n => { S.player.bombs = Math.min(bombRoom(), S.player.bombs + n); };
@@ -330,6 +335,7 @@ Z.game = (() => {
     const p = S.player;
     p.safe = Math.max(0, p.safe - dt);
     p.flash = Math.max(0, p.flash - dt * 5);
+    if (p.struck && (p.struck.t += dt) > STRUCK) p.struck = null;
     if (p.burn > 0) { // a super bomb keeps burning off bullets
       p.burn -= dt;
       S.shots.length = S.shells.length = 0;
@@ -390,7 +396,7 @@ Z.game = (() => {
       p.y = clamp(p.y + h.ny * h.depth, -FH + 2.6, FH - 3);
       const into = p.vx * h.nx + p.vy * h.ny;
       if (into < 0) { p.vx -= into * h.nx; p.vy -= into * h.ny; }
-      if (pass === 0 && hurt(30 * impact(), 'rock')) {
+      if (pass === 0 && hurt(30 * impact(), 'rock', Math.atan2(-h.ny, -h.nx))) {
         S.rockHits++;
         p.safe = 1.1;
         p.kx = h.nx * 13;
@@ -1743,8 +1749,8 @@ Z.game = (() => {
       const meets = !e.gone && !e.info.ground && !e.info.sea && !e.under && (e.anyHeight || !!e.info.low === p.low || e.type === 'missile') && S.phase !== 'dead';
       if (meets && S.up('shock')) shock(e, dt);
       if (meets && !e.gone && touches(e, p.x, p.y, 0.6)) {
-        if (e.type === 'missile') { hurt(20 * impact()); explode(e.x, e.y, 0.7); e.gone = true; }
-        else if (hurt(25 * impact())) { if (!e.info.boss && !e.locked) damage(e, 150); }
+        if (e.type === 'missile') { hurt(20 * impact(), 'hurt', side(e)); explode(e.x, e.y, 0.7); e.gone = true; }
+        else if (hurt(25 * impact(), 'hurt', side(e))) { if (!e.info.boss && !e.locked) damage(e, 150); }
       }
     }
 
@@ -1801,7 +1807,7 @@ Z.game = (() => {
       b.y += b.vy * dt;
       if (b.y < view.bottom - 1 || b.y > view.top + 4 || Math.abs(b.x) > edge) b.gone = true;
       else if (b.t > 0.12 && S.terrain.hit(b.x, b.y + S.dist)) { b.gone = true; spark(b.x, b.y, 2, HOT, 4, 0.18, 0.25); }
-      else if (Math.hypot(b.x - p.x, b.y - p.y) < b.r + 0.42 && S.phase !== 'dead') { hurt(pain); b.gone = true; spark(b.x, b.y, 5, HOT, 7, 0.25, 0.3); }
+      else if (Math.hypot(b.x - p.x, b.y - p.y) < b.r + 0.42 && S.phase !== 'dead') { hurt(pain, 'hurt', b.vx || b.vy ? Math.atan2(-b.vy, -b.vx) : side(b)); b.gone = true; spark(b.x, b.y, 5, HOT, 7, 0.25, 0.3); }
     }
 
     // Flak shells
@@ -1812,12 +1818,12 @@ Z.game = (() => {
       if (s.blast) { // everything in the circle, and nothing outside it
         explode(s.x, s.y, s.blast);
         pulse(s.x, s.y, s.blast * 1.15, AMBER, 0.35);
-        if (Math.hypot(s.x - p.x, s.y - p.y) < s.blast) hurt(pain * 1.6);
+        if (Math.hypot(s.x - p.x, s.y - p.y) < s.blast) hurt(pain * 1.6, 'hurt', side(s));
         continue;
       }
       explode(s.x, s.y, 0.8);
       burst(s.x, s.y, s.ring || 8, s.ring ? 7 : 8, s.x0);
-      if (Math.hypot(s.x - p.x, s.y - p.y) < 1.9) hurt(pain * 1.3);
+      if (Math.hypot(s.x - p.x, s.y - p.y) < 1.9) hurt(pain * 1.3, 'hurt', side(s));
     }
 
     // Beams
@@ -1834,7 +1840,7 @@ Z.game = (() => {
       b.angle += b.spin * dt;
       const ux = Math.cos(b.angle), uy = Math.sin(b.angle), rx = p.x - b.x, ry = p.y - b.y;
       if (b.len < 60) spark(b.x + ux * b.len, b.y + uy * b.len, 1, HOT, 7, 0.25, 0.25);
-      if (rx * ux + ry * uy > 0 && rx * ux + ry * uy < b.len && Math.abs(rx * uy - ry * ux) < b.width / 2 + 0.4) hurt(pain * 1.7);
+      if (rx * ux + ry * uy > 0 && rx * ux + ry * uy < b.len && Math.abs(rx * uy - ry * ux) < b.width / 2 + 0.4) hurt(pain * 1.7, 'hurt', b.angle + Math.PI);
     }
 
     // Live wires between balloons
@@ -2014,6 +2020,7 @@ Z.game = (() => {
     if (alive) {
       // Low flight is really drawn lower down, so the plane shrinks and passes under aircraft.
       const z = LOW * p.depth, k = (CAM - z) / CAM, px = camX + (p.x - camX) * k, py = camY + (p.y - camY) * k;
+      if (p.shield > 0 || p.struck) { drawShield(p, calm); Z.gl.under(); }
       const size = bodyScale(p), pitch = (p.depth - p.low) * 0.75; // nose tips down to dive, up to climb
       solid(M.player, px, py, z, 0, p.roll, size, blink ? 0.55 : p.flash * 0.6, pitch);
       Z.gl.draw(M.lights, Z.gl.matrix(px, py, z + 0.02, 0, p.roll, size, pitch), [...lightColor(p), 1]);
@@ -2027,6 +2034,33 @@ Z.game = (() => {
 
     drawEffects(alive, calm);
     Z.gl.flush();
+  }
+
+  // Inside the shield, underneath the plane and any bullets: a glint now and then, and
+  // facets that light up on the side that was hit.
+  function drawShield(p, calm) {
+    const R0 = 2.45 * bodyScale(p) * CAM / (CAM - LOW * p.depth), c = lightColor(p), over = p.shield > p.maxShield;
+    const k = (S.time % (over ? 1.5 : 3)) / 0.5;
+    if (!calm && p.shield > 0 && k < 1) {
+      const a = -0.6, ux = Math.cos(a), uy = Math.sin(a), strength = 0.3 * Math.min(1, p.shield / p.maxShield) * Math.sin(k * Math.PI);
+      const at = (d, s) => { const half = s * Math.sqrt(R0 * R0 - d * d); return [p.x + ux * d - uy * half, p.y + uy * d + ux * half]; };
+      for (const [lag, wide, dim] of [[0, 0.7, 1], [1, 0.25, 0.7]]) { // a broad band with a thin one behind it
+        const mid = (k * 2.6 - 1.3) * R0 - lag, d0 = clamp(mid - wide / 2, -R0, R0), d1 = clamp(mid + wide / 2, -R0, R0);
+        const [q, r, s, u] = [at(d0, -1), at(d0, 1), at(d1, 1), at(d1, -1)];
+        tri(GLOW, ...q, ...r, ...s, over ? WHITE : c, strength * dim);
+        tri(GLOW, ...q, ...s, ...u, over ? WHITE : c, strength * dim);
+      }
+    }
+    if (!p.struck) return;
+    const { from, t } = p.struck, fade = 1 - t / STRUCK, step = TAU / 12, turn = S.time * 0.5; // in line with the twelve-sided ring
+    for (let i = 0; i < 12; i++) {
+      const a = turn + i * step, off = from === null ? 0.6 : Math.abs(Math.atan2(Math.sin(a + step / 2 - from), Math.cos(a + step / 2 - from)));
+      const lit = clamp(fade * 1.6 - off * 0.75, 0, 1), inner = R0 * (0.5 + off * 0.3);
+      if (!lit) continue;
+      const x0 = Math.cos(a), y0 = Math.sin(a), x1 = Math.cos(a + step), y1 = Math.sin(a + step), col = i % 2 ? c : WHITE;
+      tri(GLOW, p.x + x0 * inner, p.y + y0 * inner, p.x + x0 * R0, p.y + y0 * R0, p.x + x1 * R0, p.y + y1 * R0, col, lit * 0.75);
+      tri(GLOW, p.x + x0 * inner, p.y + y0 * inner, p.x + x1 * R0, p.y + y1 * R0, p.x + x1 * inner, p.y + y1 * inner, c, lit * 0.6);
+    }
   }
 
   function star(layer, x, y, r, c) {

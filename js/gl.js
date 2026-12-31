@@ -247,5 +247,14 @@ Z.gl = (() => {
     });
   }
 
-  return { init, resize, view, begin, overhead, fog, mesh, free, draw, matrix, flush, fx: { NORMAL, GLOW, tri, ngon, ring, bar } };
+  // Draw the flat shapes so far now, so that models drawn after this go on top of them.
+  function under() {
+    flush();
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(lit.p);
+    gl.enableVertexAttribArray(2);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  return { init, resize, view, begin, overhead, fog, mesh, free, draw, matrix, flush, under, fx: { NORMAL, GLOW, tri, ngon, ring, bar } };
 })();
