@@ -124,6 +124,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 #hangar { display: grid; grid-template: auto minmax(200px, 1fr) auto auto / minmax(0, 1fr); gap: 14px; padding-top: calc(18px + var(--t)); padding-bottom: calc(18px + var(--b)); }
 #hangar header { display: flex; align-items: baseline; justify-content: space-between; text-shadow: 0 0 12px var(--ink), 0 0 4px var(--ink); }
 #hangar h2, #mission h2 { font-size: 44px; }
+#to-locker { margin: 0 auto 0 20px; }
 .wallet { font-size: 20px; }
 .wallet .num { font-size: 32px; font-weight: 700; color: var(--gold); }
 #trees, #hangar footer { width: 100%; max-width: 1360px; margin: 0 auto; }
@@ -180,6 +181,19 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
   #detail { grid-column: 1 / 3; padding: 0; background: none; clip-path: none; gap: 12px; min-height: 106px; }
   #buy { max-width: 130px; min-width: 112px; padding: 4px 10px; }
 }
+
+/* ---- Locker ---- */
+/* The uniform fills what is left above the footer, and its cloth runs on to the edges. */
+#locker { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #1b202d; }
+#uniform { flex: 1; width: 100%; min-height: 0; }
+.item { cursor: pointer; outline: none; }
+.item:hover, .item[aria-pressed="true"] { filter: brightness(1.18) drop-shadow(0 0 5px var(--gold)); }
+.item:focus-visible { filter: brightness(1.18) drop-shadow(0 0 5px var(--cyan)) drop-shadow(0 0 3px var(--cyan)); }
+#locker footer { flex: none; display: grid; grid-template-columns: 1fr minmax(0, 720px) 1fr; align-items: center; gap: 18px; min-height: 92px; padding: 12px calc(24px + var(--r)) calc(12px + var(--b)) calc(24px + var(--l)); background: var(--ink); border-top: 1px solid var(--line); }
+#locker-back { justify-self: start; }
+#locker h3 { margin-bottom: 3px; font-size: 22px; color: var(--gold); }
+@media (max-width: 980px) { #locker footer { grid-template-columns: auto minmax(0, 1fr); padding: 10px calc(14px + var(--r)) calc(10px + var(--b)) calc(14px + var(--l)); } }
+@media (max-width: 600px) { #locker footer { grid-template-columns: minmax(0, 1fr); gap: 12px; } #locker footer div { order: -1; min-height: 116px; } #locker-back { justify-self: stretch; } }
 
 /* ---- Mission ---- */
 #mission { display: flex; flex-direction: column; align-items: center; gap: 18px; }

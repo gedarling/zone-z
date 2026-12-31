@@ -67,6 +67,7 @@
 <section id="hangar" class="screen" hidden>
   <header>
     <h2>Hangar</h2>
+    <button class="quiet" id="to-locker" type="button">Locker</button>
     <p class="wallet"><span id="wallet" class="num"></span> credits</p>
   </header>
   <div id="bay"></div>
@@ -82,6 +83,17 @@
     </div>
     <button class="quiet" id="to-title" type="button">Back to title</button>
     <button class="primary" id="to-mission" type="button">Choose mission</button>
+  </footer>
+</section>
+
+<section id="locker" class="screen" hidden>
+  <svg id="uniform" viewBox="10 0 1000 760" preserveAspectRatio="xMidYMin meet" role="group" aria-label="Your uniform"></svg>
+  <footer>
+    <button class="primary" id="locker-back" type="button">Back to hangar</button>
+    <div role="status">
+      <h3 id="item-name"></h3>
+      <p id="item-note"></p>
+    </div>
   </footer>
 </section>
 
@@ -173,6 +185,7 @@
 <script src="js/game.js"></script>
 <script src="js/hangar.js"></script>
 <script src="js/save.js"></script>
+<script src="js/locker.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
 </body>

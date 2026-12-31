@@ -125,7 +125,7 @@ Z.game = (() => {
     const p = S.player, price = wayBack();
     if (!S.done || S.phase !== 'dead' || S.credits < price) return false;
     spend(price);
-    S.run.rebuys++;
+    if (!S.run.rebuys++) S.run.solo = S.run.sector;
     Object.assign(p, {
       x: clamp(S.terrain.nearestRoute(p.x, S.dist - 10), -FW + 0.9, FW - 0.9), y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0, slide: 0,
       armor: p.maxArmor, shield: p.maxShield, shieldDelay: 0, safe: 4, flash: 0, power: Math.ceil(p.power / 2), laser: 0, lasing: 0, burn: 0,

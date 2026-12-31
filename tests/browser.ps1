@@ -10,7 +10,7 @@ function Get-Url($path) { ([Uri]$path).AbsoluteUri }
 function Get-NewId($name) { "$name-$([guid]::NewGuid().ToString('N').Substring(0, 8))" }
 
 # The files that hold rules and data, and need nothing from the rest of the game to load.
-$logic = 'terrain', 'data', 'rules', 'forge', 'endless', 'save'
+$logic = 'terrain', 'data', 'rules', 'forge', 'endless', 'save', 'locker'
 
 # Writes a copy of the game with one suite added, and returns its path.
 function New-TestPage($suite, $root) {

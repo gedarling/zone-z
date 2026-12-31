@@ -22,6 +22,8 @@ Fly **high** to hit aircraft and **low** to hit ground targets, which get white 
 
 Between flights, spend credits in the hangar on three upgrade trees: offense, defense and utility. Buying a step opens the next one down. At a fork you equip one side. Both sides share the same level, and swapping is free. What you buy shows up on the jet.
 
+**Locker**, in the hangar, shows what you have earned on a dress uniform. The rank on the shoulder follows your best endless score. The sash has a patch for each zone you clear, with a star for each of its other objectives. The ribbons are for how deep you get in endless mode, and the medals for harder feats, with Full Honors at the neck for meeting every objective. Pick anything on it, by mouse, touch or arrow keys, to see what it is for or how to earn it.
+
 Drones fly alongside: gun drones fire angled shots and missile drones launch seekers. They can't be hit.
 
 Only the light gray blocks with a bright rim are solid. Terraces, ramps, water and scenery are all below you, even in low flight. The rim is the exact edge, and hitting one costs 30 armor and shield and knocks you back. The playfield widens on wide screens, including phones held sideways, and stays narrow on phones held upright.
@@ -50,6 +52,7 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 | `js/gl.js` | Small WebGL renderer |
 | `js/hangar.js` | The hangar scene: the jet from the side, with its upgrades fitted |
 | `js/save.js` | Saved progress, and converting older saves |
+| `js/locker.js` | The locker: ranks, ribbons and medals, what earns each, and the uniform, drawn as SVG |
 | `js/ui.js` | Upgrade trees, missions, results, in-flight display |
 | `js/main.js` | Input, frame loop, screen changes |
 | `js/sound.js` | Synthesized effects, instruments and the music player |
@@ -68,7 +71,7 @@ Add an entry to `Z.LEVELS` in `js/data.js`:
 - `script` lists what appears and where. `one` places a single enemy, `line` a row, and `stream` a column. `x` runs from -12 to 12 and stretches to fit wide screens. `gift` makes an enemy drop a chosen power-up.
 - `target` is the zone's objective, and `boss` names an entry in `Z.ENEMIES`.
 
-A new zone also needs an entry for its theme in `js/endless.js` if the theme is new.
+A new zone also needs an entry for its theme in `js/endless.js` if the theme is new, and a flag for its patch in `FLAGS` in `js/locker.js`: a few flat colors and one simple shape. The sash is full with seven patches, so an eighth needs them moved closer together.
 
 A new enemy needs stats in `Z.ENEMIES`, a model in `js/models.js`, and a function in `BRAINS` in `js/game.js`, all under the same name.
 

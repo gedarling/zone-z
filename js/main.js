@@ -5,7 +5,7 @@
   const { $, show } = Z.ui;
   const canvas = $('view'), view = Z.gl.view, save = Z.save.data;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(hover: none) and (pointer: coarse)');
-  let mode = 'title'; // title, hangar, mission, cards, fly, paused, fallen, result
+  let mode = 'title'; // title, hangar, locker, mission, cards, fly, paused, fallen, result
   let endedAt = 0;
 
   if (!Z.gl.init(canvas)) { show('nogl'); return; }
@@ -48,6 +48,7 @@
       if (e.code === 'Escape' || e.code === 'KeyP') pause();
     } else if (mode === 'paused' && !e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) resume();
     else if (e.code === 'Escape' && !$('reset').hidden) closeReset();
+    else if (mode === 'locker') { if (e.code === 'Escape') closeLocker(); else Z.ui.lockerKey(e.code); }
     else if (mode === 'cards' && !e.repeat) Z.ui.cardKey(e.code);
   });
   addEventListener('keyup', e => held.delete(e.code));
@@ -158,6 +159,9 @@
   }
 
   $('play').onclick = () => go('hangar');
+  $('to-locker').onclick = () => { Z.sound.play('click'); go('locker'); };
+  const closeLocker = () => { go('hangar'); $('to-locker').focus({ preventScroll: true }); };
+  $('locker-back').onclick = closeLocker;
   $('to-title').onclick = () => go('title');
   $('to-mission').onclick = () => go('mission');
   $('cards-back').onclick = () => go('mission');
@@ -242,10 +246,11 @@
   Z.gl.resize();
   // Resizing clears the canvas, so redraw before the browser shows it.
   new ResizeObserver(() => {
-    Z.gl.resize(!['title', 'hangar', 'mission'].includes(mode) && !!Z.game.state);
+    Z.gl.resize(!['title', 'hangar', 'locker', 'mission'].includes(mode) && !!Z.game.state);
     draw(0);
   }).observe(canvas);
   function draw(dt) {
+    if (mode === 'locker') return; // it covers the canvas
     if (mode === 'hangar') Z.hangar.draw($('bay').getBoundingClientRect(), Z.save.loadout(), Z.ui.chosen, calm.matches);
     else if (mode === 'cards') Z.hangar.draw($('cards-bay').getBoundingClientRect(), dealt.up, null, calm.matches);
     else if (mode === 'title' || mode === 'mission' || !Z.game.state) drawMenu(dt);

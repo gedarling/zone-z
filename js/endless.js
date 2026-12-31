@@ -81,7 +81,7 @@ Z.endless = (() => {
   const handMade = n => n % 3 === 0; // the other bosses are made up by Z.forge
 
   const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], hull: '', up: {}, score: 0, bosses: 0, kills: 0, distance: 0, prize: false,
-    redeals: 0, shown: [], rebuys: 0, spent: 0 }); // redeals and shown: since the last boss
+    redeals: 0, shown: [], rebuys: 0, solo: 0, spent: 0 }); // redeals and shown: since the last boss. solo: the sector of the first buy-back
 
   // Bosses were made for planes at different points in the game. This brings their health
   // most of the way to what suits sector n, but leaves the big ones bigger.
@@ -204,5 +204,16 @@ Z.endless = (() => {
   const open = () => Z.LEVELS.every((_, i) => Z.save.data.earned[i + 'clear']);
   const km = distance => Math.round(distance / 40);
 
-  return { begin, sector, deal, redeal, take, open, km };
+  // What a finished run changes in the saved records. `now` is the run in the same shape.
+  function record(old, run, time) {
+    const score = Math.floor(run.score), now = { sector: run.sector, distance: Math.round(run.distance), time: Math.round(time), bosses: run.bosses, rebuys: run.rebuys };
+    const best = score > 0 && score > (old?.score || 0), far = now.distance > (old?.distance || 0);
+    const saved = {
+      ...(far || !old ? now : old), score: best ? score : old?.score || 0,
+      deep: Math.max(run.sector, old?.deep || 0), solo: Math.max(run.solo || run.sector, old?.solo || 0),
+    };
+    return { score, now, best, far, saved };
+  }
+
+  return { record, begin, sector, deal, redeal, take, open, km };
 })();

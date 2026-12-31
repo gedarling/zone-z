@@ -7,7 +7,7 @@ if (seed) {
   const saves = [null, { version: 2, credits: 500, unlocked: 3, upgrades: { cannon: 1 }, picks: {}, earned: { '0clear': true, '1clear': true, '2clear': true, '2target': true } }, { version: 2, credits: 5, unlocked: 2, upgrades: {}, picks: {}, earned: { '0clear': true } }, { credits: 5, unlocked: 3, upgrades: { wing: 1 }, earned: { '2clean': true } }, { version: 3, credits: 5, unlocked: 4, upgrades: {}, picks: {}, earned: { '2clear': true, '3clear': true } }];
   if (!sessionStorage.s) { sessionStorage.s = 1; localStorage.setItem('zone-z-save', JSON.stringify(saves[seed])); location.reload(); return; }
   const e = Object.keys(d.earned).sort().join();
-  if (seed === 1) { ok('Zone Z progress moves with it: ' + e, d.unlocked === 7 && e === '0clear,1clear,6clear,6target'); Z.save.write(); const r = JSON.parse(localStorage.getItem('zone-z-save')); ok('converted once', r.version === 6 && r.unlocked === 7); }
+  if (seed === 1) { ok('Zone Z progress moves with it: ' + e, d.unlocked === 7 && e === '0clear,1clear,6clear,6target'); Z.save.write(); const r = JSON.parse(localStorage.getItem('zone-z-save')); ok('converted once', r.version === 7 && r.unlocked === 7); }
   if (seed === 2) ok('Glacier Line next stays next', d.unlocked === 2 && e === '0clear');
   if (seed === 3) ok('oldest save converts too', d.unlocked === 7 && e === '6clean' && d.upgrades.drones === 1);
   if (seed === 4) ok('version 3 save: jungle stays, Zone Z moves', d.unlocked === 7 && e === '3clear,6clear');

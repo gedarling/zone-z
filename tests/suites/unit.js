@@ -138,13 +138,33 @@
     ok(`and ever longer once only stat cards are left: ${middle(34).toFixed(2)} ${middle(40).toFixed(2)}`, middle(34) > 1.15 && middle(40) > middle(34) * 1.15); }
 
   // ---- Saves ----
-  { const get = new XMLHttpRequest(); get.open('GET', 'js/save.js', false); get.send();
-    const load = saved => { const store = { 'zone-z-save': typeof saved === 'string' ? saved : JSON.stringify(saved) }, z = { ...Z }; new Function('Z', 'localStorage', get.responseText)(z, { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }); return { save: z.save, store }; };
-    const { save: fresh } = load(null); ok('a new player', fresh.data.credits === 0 && fresh.data.unlocked === 1 && !fresh.started() && fresh.data.effects && fresh.data.music);
-    for (const [name, saved] of [['broken', '{oops'], ['a number', '5'], ['a list', '[]'], ['odd values', { version: 6, credits: 'lots', unlocked: -3, upgrades: { cannon: 99, armor: null }, earned: 7, endless: 3 }]]) { const d = load(saved).save.data; ok(`a save that is ${name} still loads`, d.credits === 0 && d.unlocked === 1 && (d.upgrades.cannon || 0) <= 4); }
+  const get = new XMLHttpRequest(); get.open('GET', 'js/save.js', false); get.send();
+  const load = saved => { const store = { 'zone-z-save': typeof saved === 'string' ? saved : JSON.stringify(saved) }, z = { ...Z }; new Function('Z', 'localStorage', get.responseText)(z, { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }); return { save: z.save, store }; };
+  { const { save: fresh } = load(null); ok('a new player', fresh.data.credits === 0 && fresh.data.unlocked === 1 && !fresh.started() && fresh.data.effects && fresh.data.music);
+    for (const [name, saved] of [['broken', '{oops'], ['a number', '5'], ['a list', '[]'], ['odd values', { version: 7, credits: 'lots', unlocked: -3, upgrades: { cannon: 99, armor: null }, earned: 7, endless: 3 }]]) { const d = load(saved).save.data; ok(`a save that is ${name} still loads`, d.credits === 0 && d.unlocked === 1 && (d.upgrades.cannon || 0) <= 4); }
     const old = load({ credits: 100, unlocked: 2, upgrades: { cannon: 2, wing: 1, missile: 2 }, earned: { '0clear': true }, sound: false }).save; ok('the first version: keeps the better drones, pays back the others', old.data.credits === 1900 && old.loadout().missile === 2 && !old.loadout().wing && !old.data.effects && !old.data.music);
     const moved = load({ version: 2, credits: 500, unlocked: 3, upgrades: {}, picks: {}, earned: { '0clear': true, '1clear': true, '2clear': true } }).save.data; same('zones added since move progress along', [Object.keys(moved.earned), moved.unlocked], [['0clear', '1clear', '6clear'], 7]);
-    const now = load({ version: 6, credits: 7, unlocked: 4, upgrades: { bomb: 2 }, picks: { bomb: 'laser' }, earned: {}, endless: { score: 9, sector: 2, distance: 3, time: 4, bosses: 1 }, music: false }); ok('the current version', now.save.data.credits === 7 && now.save.loadout().laser === 2 && now.save.loadout().bomb === undefined && now.save.data.endless.score === 9 && !now.save.data.music && now.save.data.effects);
+    const now = load({ version: 7, credits: 7, unlocked: 4, upgrades: { bomb: 2 }, picks: { bomb: 'laser' }, earned: {}, endless: { score: 9, sector: 2, distance: 3, time: 4, bosses: 1 }, music: false }); ok('the current version', now.save.data.credits === 7 && now.save.loadout().laser === 2 && now.save.loadout().bomb === undefined && now.save.data.endless.score === 9 && !now.save.data.music && now.save.data.effects);
     now.save.write(); same('writing and loading changes nothing', load(now.store['zone-z-save']).save.data, now.save.data); now.save.reset(); ok('a reset keeps the settings', now.save.data.credits === 0 && !now.save.started() && !now.save.data.music); }
+  { const older = more => load({ version: 6, unlocked: 7, earned: {}, endless: { score: 9, sector: 28, distance: 3, time: 4, bosses: 27, ...more } }).save.data.endless;
+    same('an older save: its longest run counts for the ribbons, and without buying back in if it did not', [older(), older({ rebuys: 1 })].map(e => [e.deep, e.solo]), [[28, 28], [28, 0]]); }
+
+  // ---- Endless records ----
+  { const run = more => ({ score: 100.7, sector: 9, distance: 900, bosses: 8, rebuys: 0, solo: 0, ...more }), first = E.record(null, run(), 60).saved;
+    same('the first run sets every record', first, { sector: 9, distance: 900, time: 60, bosses: 8, rebuys: 0, score: 100, deep: 9, solo: 9 });
+    const bought = E.record(first, run({ sector: 20, distance: 2000, rebuys: 2, solo: 16 }), 90).saved; same('a run with buy-backs counts up to the first one', [bought.sector, bought.deep, bought.solo, bought.rebuys], [20, 20, 16, 2]);
+    const later = E.record(bought, run({ sector: 19, distance: 2100, rebuys: 1, solo: 3 }), 90).saved; same('a longer run never takes a sector away', [later.sector, later.deep, later.solo], [19, 20, 16]);
+    const short = E.record(bought, run({ sector: 2, distance: 90, score: 5000 }), 9); ok('a short run can still have the best score', short.best && !short.far && short.saved.score === 5000 && short.saved.sector === 20); }
+
+  // ---- The locker ----
+  { const L = Z.locker, GOALS = ['clear', 'target', 'kills', 'clean'], bad = [], save = (goals, endless = null, zones = Z.LEVELS.length) => ({ earned: Object.fromEntries(Z.LEVELS.slice(0, zones).flatMap((_, i) => goals.map(goal => [i + goal, true]))), endless });
+    L.RANKS.forEach((r, i) => { if (L.rankFor(r.score) !== i || (i && L.rankFor(r.score - 1) !== i - 1)) bad.push(r.name); }); none('each rank starts at its score', bad);
+    const won = s => L.MEDALS.filter(m => m.met(s)).map(m => m.id);
+    same('medals: a new player, all zones, one short, no rock, everything', [won(save([])), won(save(['clear'])), won(save(['clear'], null, 6)), won(save(['clear', 'clean'])), won(save(GOALS))], [[], ['campaign'], [], ['campaign', 'untouched'], ['campaign', 'honors', 'untouched']]);
+    same('One Flight needs sector 15 without buying back in', [14, 15].map(solo => won(save([], { deep: 20, solo })).length), [0, 1]);
+    const count = (s, what) => L.draw(s).split(what).length - 1, items = Z.LEVELS.length + 1 + L.DEPTHS.length + L.MEDALS.length;
+    same('everything is on the uniform, earned or not', [save([]), save(GOALS, { score: 5e6, sector: 30, deep: 30, solo: 30 })].map(s => count(s, 'class="item"')), [items, items]);
+    ok('a new uniform is all outlines, a full one has none', count(save([]), 'stroke-dasharray="8 6"') >= Z.LEVELS.length && !count(save(GOALS, { score: 5e6, sector: 30, deep: 30, solo: 30 }), 'stroke-dasharray="8 6"'));
+    ok('nothing left undefined', !L.RANKS.some(r => /undefined|NaN/.test(L.draw(save(['clear'], { score: r.score, sector: 3, deep: 3, solo: 3 }, 3))))); }
   pre.textContent = o.join('\n');
 })();

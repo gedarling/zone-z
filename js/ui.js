@@ -11,7 +11,7 @@ Z.ui = (() => {
     if (text !== undefined) n.textContent = text;
     return n;
   };
-  const SCREENS = ['title', 'hangar', 'mission', 'cards', 'paused', 'fallen', 'result', 'reset', 'nogl'];
+  const SCREENS = ['title', 'hangar', 'locker', 'mission', 'cards', 'paused', 'fallen', 'result', 'reset', 'nogl'];
   const ENDLESS = Z.LEVELS.length; // its place in the mission list, after the zones
   let zone = Math.min(save.unlocked, Z.LEVELS.length) - 1;
 
@@ -20,6 +20,7 @@ Z.ui = (() => {
     for (const s of SCREENS) $(s).hidden = s !== name;
     $('hud').hidden = !(name === null || name === 'paused');
     if (name === 'hangar') drawHangar();
+    if (name === 'locker') drawLocker();
     if (name === 'mission') drawMissions();
     if (name === 'title') { $('reset-open').hidden = !Z.save.started(); drawRecords(); }
     if (name) {
@@ -157,9 +158,8 @@ Z.ui = (() => {
 
   // The end of an endless run.
   function settleRun({ run, time, credits, down }) {
-    const old = save.endless, score = Math.floor(run.score), now = { sector: run.sector, distance: Math.round(run.distance), time: Math.round(time), bosses: run.bosses, rebuys: run.rebuys };
-    const best = score > 0 && score > (old?.score || 0), far = now.distance > (old?.distance || 0);
-    save.endless = { ...(far || !old ? now : old), score: best ? score : old?.score || 0 };
+    const old = save.endless, { score, now, best, far, saved } = Z.endless.record(old, run, time);
+    save.endless = saved;
     save.credits += credits;
     Z.save.write();
     $('result-title').textContent = `${down ? 'Shot down' : 'Run ended'} in sector ${run.sector}`;
@@ -168,6 +168,24 @@ Z.ui = (() => {
     $('result-total').textContent = money(credits);
     $('result-earned').textContent = run.spent ? 'Credits left over' : 'Credits earned';
     show('result');
+  }
+
+  // ---- Locker --------------------------------------------------------------
+  const items = () => [...$('uniform').querySelectorAll('.item')];
+  function drawLocker() {
+    $('uniform').innerHTML = Z.locker.draw(save);
+    tell($('uniform').querySelector('[data-rank]'));
+  }
+  // Say what one thing on the uniform is for.
+  function tell(item) {
+    for (const i of items()) i.setAttribute('aria-pressed', i === item);
+    $('item-name').textContent = item.dataset.name;
+    $('item-note').textContent = item.dataset.note;
+  }
+  for (const type of ['click', 'focusin']) $('uniform').addEventListener(type, e => { const item = e.target.closest('.item'); if (item) tell(item); });
+  function lockerKey(code) {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[code], all = items();
+    if (step) all[(all.findIndex(i => i.getAttribute('aria-pressed') === 'true') + step + all.length) % all.length].focus({ preventScroll: true });
   }
 
   // ---- Hangar --------------------------------------------------------------
@@ -354,5 +372,5 @@ Z.ui = (() => {
     }
   }
 
-  return { $, ENDLESS, show, deal, cardKey, fallen, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; }, get chosen() { return partOf(chosen).step.id; } };
+  return { $, ENDLESS, show, deal, cardKey, lockerKey, fallen, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; }, get chosen() { return partOf(chosen).step.id; } };
 })();
