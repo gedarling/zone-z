@@ -112,6 +112,12 @@
         E.take(run, c[Math.floor(Z.hash(r, k, 3) * c.length)]); } }
     none('cards keep the rules for 45 deals', bad); ok(`and never run out: ${ran} deals with a stat card`, ran > 4000 && special > 100); ok('laser and bomb power are both dealt', powers.focus > 200 && powers.payload > 200); none('endless cards are not sold in the hangar', [...Z.EXTRAS, ...Z.STATS].flatMap(x => steps.some(s => s.id === x.id) ? x.id : [])); ok('any weapon can come first', firsts.size === 7); }
 
+  // ---- Spending credits in endless ----
+  { const P = R.prices, bad = []; for (let n = 1; n < 40; n++) { for (const f of [P.redeal(n, 0), P.repair(n, 25), P.bomb(n), P.buyBack(n, 0)]) if (f % 50 || f <= 0) bad.push(`price ${f}`); if (P.redeal(n, 1) !== 2 * P.redeal(n, 0) || P.buyBack(n, 3) !== 8 * P.buyBack(n, 0) || P.buyBack(n + 1, 0) <= P.buyBack(n, 0) || P.bomb(n + 1) <= P.bomb(n) || P.repair(n + 1, 25) <= P.repair(n, 25)) bad.push(`prices at ${n}`); }
+    none('prices rise with the sector, and double each time', bad); same('what a way back in costs', [7, 18].map(n => [P.buyBack(n, 0), P.buyBack(n, 1)]), [[32000, 64000], [54000, 108000]]); }
+  { const bad = []; let none0 = 0; for (let r = 0; r < 200; r++) { const run = E.begin(r * 77 + 3); for (let k = 1; k < 45; k++) { run.bosses = k; const first = E.deal(run).cards.map(c => c.id), next = E.redeal(run); if (next) { Object.assign(run, next); const c = E.deal(run).cards; if (c.length !== 3 || new Set(c.map(x => x.id)).size !== 3) bad.push('three different cards'); if (c.every(x => first.includes(x.id))) bad.push('nothing new'); if (k < 5 && c.some(x => first.includes(x.id) && x.id !== 'twin' && x.id !== 'superBomb')) bad.push(`shown twice at ${k}`); E.take(run, c[r % 3]); if (run.redeals || run.shown.length) bad.push('not reset'); } else { none0++; E.take(run, E.deal(run).cards[r % 3]); } } }
+    none('a redeal brings other cards', bad); }
+
   // ---- Endless cards and elites ----
   { const extra = id => Z.EXTRAS.find(x => x.id === id), at = (id, f) => [0, 1, 2, 3].map(n => round(f(has({ [id]: n }))));
     same('burning rounds notes', at('flame', up => R.flame(up) * 100).slice(1), extra('flame').notes.map(n => +n.match(/(\d+)%/)[1]));

@@ -11,7 +11,7 @@ Z.ui = (() => {
     if (text !== undefined) n.textContent = text;
     return n;
   };
-  const SCREENS = ['title', 'hangar', 'mission', 'cards', 'paused', 'result', 'reset', 'nogl'];
+  const SCREENS = ['title', 'hangar', 'mission', 'cards', 'paused', 'fallen', 'result', 'reset', 'nogl'];
   const ENDLESS = Z.LEVELS.length; // its place in the mission list, after the zones
   let zone = Math.min(save.unlocked, Z.LEVELS.length) - 1;
 
@@ -58,7 +58,7 @@ Z.ui = (() => {
     if (zone === ENDLESS) {
       const list = el('ul');
       for (const [label, value] of longest() || []) list.append(row(label, value));
-      $('brief').replaceChildren(el('p', '', 'Sector after sector, each with a boss at the end, until you are shot down. You start with a basic plane, not your own, and pick an upgrade after every boss. Points are worth more the deeper you get.'), ...(save.endless ? [el('h3', '', 'Longest run'), list] : []));
+      $('brief').replaceChildren(el('p', '', 'Sector after sector, each with a boss at the end, until you are shot down. You start with a basic plane, not your own, and pick an upgrade after every boss. Points are worth more the deeper you get. Spend the credits you earn between sectors, or save them to buy your way back in when you are shot down. What is left goes to your hangar.'), ...(save.endless ? [el('h3', '', 'Longest run'), list] : []));
       return;
     }
     const list = el('ul');
@@ -77,22 +77,30 @@ Z.ui = (() => {
     li.append(el('span', '', label), el('span', 'num', value));
     return li;
   };
-  const longest = (r = save.endless) => r && [['Sector reached', r.sector], ['Distance', `${money(Z.endless.km(r.distance))} km`], ['Time', clock(r.time)], ['Bosses beaten', r.bosses]];
+  const longest = (r = save.endless) => r && [['Sector reached', r.sector], ['Distance', `${money(Z.endless.km(r.distance))} km`], ['Time', clock(r.time)], ['Bosses beaten', r.bosses], ...(r.rebuys ? [['Times bought back in', r.rebuys]] : [])];
   function drawRecords() {
     const r = save.endless;
     $('records').hidden = !r;
     if (!r) return;
     $('record-score').textContent = money(r.score);
-    $('record-run').textContent = `Sector ${r.sector}, ${money(Z.endless.km(r.distance))} km, ${clock(r.time)}, ${r.bosses} ${r.bosses === 1 ? 'boss' : 'bosses'}`;
+    $('record-run').textContent = `Sector ${r.sector}, ${money(Z.endless.km(r.distance))} km, ${clock(r.time)}, ${r.bosses} ${r.bosses === 1 ? 'boss' : 'bosses'}${r.rebuys ? `, ${r.rebuys} ${r.rebuys === 1 ? 'buy-back' : 'buy-backs'}` : ''}`;
   }
 
-  // Three upgrade cards. The first deal comes before launch, the rest between sectors.
+  // Three upgrade cards. The first deal comes before launch, the rest between sectors, with
+  // things to buy below them. `text` is a function, as those change what it says.
   let choices = null;
   function deal(run, text, chosen) {
     const { big, cards } = Z.endless.deal(run), first = !run.bosses, shownAt = performance.now();
+    drawShop(run, first, id => {
+      if (!choices || performance.now() - shownAt < 450 || !Z.game.buy(id)) return false;
+      Z.sound.play('buy');
+      if (id === 'redeal') deal(run, text, chosen);
+      else $('cards-text').textContent = text();
+      return true;
+    });
     $('cards-back').hidden = !first;
     $('cards-title').textContent = first ? 'Choose an upgrade' : big ? 'Choose a big upgrade' : `Sector ${run.sector} cleared`;
-    $('cards-text').textContent = text;
+    $('cards-text').textContent = text();
     $('deck').replaceChildren(...cards.map(c => {
       const b = el('button', 'card'), pips = el('span', 'pips');
       b.type = 'button';
@@ -113,24 +121,52 @@ Z.ui = (() => {
     choices = [...$('deck').children];
     choices[0].focus({ preventScroll: true });
   }
+  function drawShop(run, first, buy) {
+    $('shop').hidden = first;
+    if (first) return;
+    $('purse-left').textContent = `${money(Z.game.state.credits)} credits`;
+    $('wares').replaceChildren(...Z.game.shop().map(o => {
+      const b = el('button', 'quiet');
+      b.type = 'button';
+      b.dataset.buy = o.id;
+      b.disabled = !o.can;
+      b.append(el('span', '', o.name), el('span', 'num', o.left ? money(o.price) : ''));
+      b.onclick = () => {
+        if (!buy(o.id)) return;
+        drawShop(run, first, buy);
+        const again = $('wares').querySelector(`[data-buy=${o.id}]`);
+        (again.disabled ? choices[0] : again).focus({ preventScroll: true });
+      };
+      return b;
+    }));
+  }
   function cardKey(code) {
     const step = { ArrowLeft: -1, ArrowUp: -1, KeyA: -1, KeyW: -1, ArrowRight: 1, ArrowDown: 1, KeyD: 1, KeyS: 1 }[code], n = Number(/^(?:Digit|Numpad)([1-3])$/.exec(code)?.[1]);
     if (step) choices[(choices.indexOf(document.activeElement) + step + choices.length) % choices.length].focus();
     else if (n) choices[n - 1]?.click();
   }
 
+  // Shot down in endless, with enough credits to fly on.
+  function fallen(S, price) {
+    const n = S.run.sector;
+    $('fallen-title').textContent = `Shot down in sector ${n}`;
+    $('fallen-text').textContent = `Buy back in and carry on from here, with full armor and shield.${S.was === 'boss' ? ' The boss stays damaged.' : ''} You keep your upgrades${S.player.power > 1 ? ', but lose half your cannon boosts' : ''}.`;
+    $('fallen-list').replaceChildren(row('You have', money(S.credits)), row('Left over', money(S.credits - price), 'top'));
+    $('buy-back').textContent = `Buy back in for ${money(price)}`;
+  }
+
   // The end of an endless run.
   function settleRun({ run, time, credits, down }) {
-    const old = save.endless, score = Math.floor(run.score), now = { sector: run.sector, distance: Math.round(run.distance), time: Math.round(time), bosses: run.bosses };
+    const old = save.endless, score = Math.floor(run.score), now = { sector: run.sector, distance: Math.round(run.distance), time: Math.round(time), bosses: run.bosses, rebuys: run.rebuys };
     const best = score > 0 && score > (old?.score || 0), far = now.distance > (old?.distance || 0);
     save.endless = { ...(far || !old ? now : old), score: best ? score : old?.score || 0 };
     save.credits += credits;
     Z.save.write();
     $('result-title').textContent = `${down ? 'Shot down' : 'Run ended'} in sector ${run.sector}`;
     $('result-text').textContent = best && far ? 'Your best score and your longest run.' : best ? 'Your best score.' : far ? 'Your longest run.' : `Your best score is ${money(old.score)}.`;
-    $('ledger').replaceChildren(row('Score', money(score), 'top'), ...longest(now).slice(1).map(([label, value]) => row(label, value)), row('Kills', money(run.kills)));
+    $('ledger').replaceChildren(row('Score', money(score), 'top'), ...longest(now).slice(1).map(([label, value]) => row(label, value)), row('Kills', money(run.kills)), ...(run.spent ? [row('Credits spent', money(run.spent))] : []));
     $('result-total').textContent = money(credits);
-    $('result-earned').textContent = 'Credits earned';
+    $('result-earned').textContent = run.spent ? 'Credits left over' : 'Credits earned';
     show('result');
   }
 
@@ -279,6 +315,7 @@ Z.ui = (() => {
     set('armor', Math.round(p.armor / p.maxArmor * 100) / 100, v => { width('armor')(v); document.querySelector('.armor').classList.toggle('low', v < 0.3); });
     const { run } = S, T = S.level.target;
     set('credits', run ? Math.floor(run.score) : S.credits, v => { $('credits').textContent = money(v); });
+    set('purse', run ? S.credits : -1, v => { $('purse').textContent = v < 0 ? '' : `${money(v)} credits`; });
     set('fade', !!run && S.phase === 'won' && S.phaseTime > 2.8, v => { $('fade').classList.toggle('on', v); }); // cleared by fadeIn
     const noun = T && { depot: 'Depots', transport: 'Supply planes', freighter: 'Supply ships', relay: 'Relays', raider: 'Raiders', searchlight: 'Searchlights', generator: 'Generators' }[T.kind];
     set('target', run ? `Sector ${run.sector}, points x${run.sector}` : `${noun} ${Math.min(S.targets, T.need)} of ${T.need}`, v => { $('target').textContent = v; });
@@ -317,5 +354,5 @@ Z.ui = (() => {
     }
   }
 
-  return { $, ENDLESS, show, deal, cardKey, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; }, get chosen() { return partOf(chosen).step.id; } };
+  return { $, ENDLESS, show, deal, cardKey, fallen, reset, settle, banner, toast, hud, drawToggles, get zone() { return zone; }, get chosen() { return partOf(chosen).step.id; } };
 })();

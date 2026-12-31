@@ -24,6 +24,7 @@
   <div class="tally">
     <p id="credits" class="num"></p>
     <p id="target"></p>
+    <p id="purse" class="num"></p>
   </div>
   <div id="bossbar" hidden><span id="bossname"></span><i><b id="bosshp"></b></i></div>
   <button id="pause" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
@@ -101,6 +102,10 @@
   <p id="cards-text"></p>
   <div id="cards-bay"></div>
   <div id="deck" role="group" aria-labelledby="cards-title"></div>
+  <div id="shop" role="group" aria-labelledby="purse-left">
+    <strong id="purse-left" class="num"></strong>
+    <div id="wares"></div>
+  </div>
   <p id="fitted"></p>
   <button class="quiet" id="cards-back" type="button">Back to missions</button>
 </section>
@@ -115,6 +120,16 @@
       <button class="quiet" data-toggle="autofire" type="button"></button>
     </div>
     <button class="quiet" id="abandon" type="button">Return to hangar, keep credits</button>
+  </div>
+</section>
+
+<section id="fallen" class="screen modal" hidden>
+  <div class="panel">
+    <h2 id="fallen-title"></h2>
+    <p id="fallen-text"></p>
+    <ul id="fallen-list"></ul>
+    <button class="primary" id="buy-back" type="button"></button>
+    <button class="quiet" id="give-up" type="button">End run, keep credits</button>
   </div>
 </section>
 

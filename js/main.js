@@ -5,7 +5,7 @@
   const { $, show } = Z.ui;
   const canvas = $('view'), view = Z.gl.view, save = Z.save.data;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(hover: none) and (pointer: coarse)');
-  let mode = 'title'; // title, hangar, mission, cards, fly, paused, result
+  let mode = 'title'; // title, hangar, mission, cards, fly, paused, fallen, result
   let endedAt = 0;
 
   if (!Z.gl.init(canvas)) { show('nogl'); return; }
@@ -110,7 +110,7 @@
       return;
     }
     const run = Z.endless.begin();
-    offer(run, 'You start with a basic plane. Take one upgrade before you go.', card => {
+    offer(run, () => 'You start with a basic plane. Take one upgrade before you go.', card => {
       Z.endless.take(run, card);
       fly(Z.endless.sector(run), run.up, run);
     });
@@ -123,7 +123,12 @@
       hint: () => Z.ui.toast(touch.matches ? 'Tap the arrow to fly low and hit what is below' : 'Press E to fly low and hit what is below', 4000),
       pick(bonus) {
         const p = Z.game.state.player;
-        offer(run, `${bonus ? `Clean flying: +${bonus.toLocaleString('en-US')} points. ` : ''}Armor ${Math.round(p.armor)} of ${p.maxArmor}, ${p.bombs} ${p.bombs === 1 ? 'bomb' : 'bombs'}.`, Z.game.onward);
+        offer(run, () => `${bonus ? `Clean flying: +${bonus.toLocaleString('en-US')} points. ` : ''}Armor ${Math.round(p.armor)} of ${p.maxArmor}, ${p.bombs} ${p.bombs === 1 ? 'bomb' : 'bombs'}.`, Z.game.onward);
+      },
+      fallen(price) {
+        endedAt = performance.now();
+        Z.ui.fallen(Z.game.state, price);
+        go('fallen');
       },
       end(result) {
         Z.sound.music();
@@ -166,9 +171,12 @@
   $('pause').onclick = pause;
   $('resume').onclick = resume;
   $('to-hangar').onclick = () => { if (performance.now() - endedAt > 700) toHangar(); };
+  // As with the results, a tap meant for the flight must not press these.
+  $('buy-back').onclick = () => { if (performance.now() - endedAt > 700 && Z.game.buyBack()) { Z.sound.play('buy'); go('fly'); } };
+  $('give-up').onclick = () => { if (performance.now() - endedAt > 700) Z.game.giveUp(); };
   $('abandon').onclick = () => {
     Z.sound.unlock();
-    if (Z.game.state.run) { Z.game.finish(false); return; }
+    if (Z.game.state.run) { Z.game.finish(false, true); return; }
     if (Z.game.state.phase === 'won') { Z.game.finish(true); return; } // already won: pay out in full
     save.credits += Z.game.state.credits;
     Z.save.write();

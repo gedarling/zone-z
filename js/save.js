@@ -4,7 +4,7 @@
 Z.save = (() => {
   const KEY = 'zone-z-save';
   // upgrades: level of each step. picks: the chosen side of each fork.
-  // endless: { score, sector, distance, time, bosses }, the best score and the longest run,
+  // endless: { score, sector, distance, time, bosses, rebuys }, the best score and the longest run,
   // which can be from different flights.
   const fresh = () => ({ version: 6, credits: 0, upgrades: {}, picks: {}, unlocked: 1, earned: {}, endless: null, effects: true, music: true, autofire: true });
   let data = fresh();
@@ -26,7 +26,7 @@ Z.save = (() => {
       if (saved.earned && typeof saved.earned === 'object') data.earned = saved.earned;
       if (saved.endless && typeof saved.endless === 'object') {
         data.endless = {};
-        for (const k of ['score', 'sector', 'distance', 'time', 'bosses']) data.endless[k] = whole(saved.endless[k], 1e12);
+        for (const k of ['score', 'sector', 'distance', 'time', 'bosses', 'rebuys']) data.endless[k] = whole(saved.endless[k], 1e12);
       }
       // Older saves have one switch for all sound.
       for (const k of ['effects', 'music']) data[k] = (saved[k] ?? saved.sound) !== false;

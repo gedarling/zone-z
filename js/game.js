@@ -98,6 +98,48 @@ Z.game = (() => {
     enter(Z.endless.sector(run));
     Z.sound.music(S.level.theme);
   }
+  // What credits buy after a boss. `left` is false when there is nothing to sell.
+  function shop() {
+    const { run, player: p } = S, n = run.sector, P = R.prices, armor = Math.min(R.REPAIR, Math.ceil(p.maxArmor - p.armor));
+    return [
+      { id: 'redeal', name: 'Redeal cards', price: P.redeal(n, run.redeals), left: !!Z.endless.redeal(run) },
+      { id: 'repair', name: armor > 0 ? `Repair ${armor} armor` : 'Armor is full', price: P.repair(n, armor), left: armor > 0 },
+      { id: 'bomb', name: p.bombs < bombRoom() ? 'Buy a bomb' : 'Bombs are full', price: P.bomb(n), left: p.bombs < bombRoom() },
+    ].map(o => ({ ...o, can: o.left && S.credits >= o.price }));
+  }
+  const spend = n => { S.credits -= n; S.run.spent += n; };
+  function buy(id) {
+    const { run, player: p } = S, { can, price } = shop().find(o => o.id === id);
+    if (!can) return false;
+    spend(price);
+    if (id === 'redeal') Object.assign(run, Z.endless.redeal(run));
+    if (id === 'repair') p.armor = Math.min(p.maxArmor, p.armor + R.REPAIR);
+    if (id === 'bomb') addBombs(1);
+    return true;
+  }
+
+  // Shot down in endless: pay to fly back in where you left off. The boss keeps its damage,
+  // you keep your cards and lose half your cannon boosts. Losing them all left you too weak to last.
+  const wayBack = () => R.prices.buyBack(S.run.sector, S.run.rebuys);
+  function buyBack() {
+    const p = S.player, price = wayBack();
+    if (!S.done || S.phase !== 'dead' || S.credits < price) return false;
+    spend(price);
+    S.run.rebuys++;
+    Object.assign(p, {
+      x: clamp(S.terrain.nearestRoute(p.x, S.dist - 10), -FW + 0.9, FW - 0.9), y: -22, vx: 0, vy: 0, kx: 0, ky: 0, roll: 0, slide: 0,
+      armor: p.maxArmor, shield: p.maxShield, shieldDelay: 0, safe: 4, flash: 0, power: Math.ceil(p.power / 2), laser: 0, lasing: 0, burn: 0,
+    });
+    for (const d of p.wingmen) d.x = undefined;
+    S.shots = [];
+    S.shells = [];
+    S.beams = [];
+    S.enemies = S.enemies.filter(e => e.type !== 'missile');
+    Object.assign(S, { phase: S.was, phaseTime: 0, arrived: S.time, done: false });
+    Z.sound.music(S.level.theme, S.phase === 'boss');
+    S.hooks.banner('Back in', S.phase === 'boss' ? 'It is still damaged' : '');
+    return true;
+  }
   // Points count for more the deeper you are.
   function score(n) { if (S.run) S.run.score += n * S.run.sector; }
 
@@ -192,6 +234,7 @@ Z.game = (() => {
       explode(p.x, p.y, 4);
       for (const d of p.wingmen) explode(d.x, d.y, 0.8);
       spark(p.x, p.y, 24, WHITE, 16, 0.5, 1);
+      S.was = S.phase;
       S.phase = 'dead';
       S.phaseTime = 0;
       S.beams.length = 0;
@@ -1659,8 +1702,10 @@ Z.game = (() => {
     if (S.phase !== 'dead') { updatePlayer(dt, input); updateDrones(dt); updateLaser(dt); }
 
     // Arrivals
-    if (S.phase === 'fly') {
-      if (S.run) { S.run.distance += S.level.scroll * dt; score(S.level.scroll * dt); }
+    // In endless they keep coming while you are down, or they would all be waiting if you buy back in.
+    if (S.phase === 'fly' || (S.run && S.phase === 'dead' && S.was === 'fly')) {
+      const alive = S.phase === 'fly';
+      if (S.run && alive) { S.run.distance += S.level.scroll * dt; score(S.level.scroll * dt); }
       // Ground targets are further from the camera, so they come into view earlier.
       // Worked out live, because turning a phone changes how far ahead you can see.
       const G = S.terrain.GROUND, groundAhead = view.camY + view.halfH * (CAM - G) / CAM - G * Z.TILT + 9;
@@ -1673,7 +1718,7 @@ Z.game = (() => {
           else spawn(type, x, view.top + 2, opts);
         }
       }
-      if (S.dist >= S.level.length && !S.enemies.some(e => !e.info.ground && e.type !== 'mine')) {
+      if (alive && S.dist >= S.level.length && !S.enemies.some(e => !e.info.ground && e.type !== 'mine')) {
         S.phase = 'boss';
         S.boss = S.level.plan ? assemble(S.level.plan) : spawn(S.level.boss, 0, view.top + 8);
         if (S.boss.info.guns) for (let i = 0; i < 4; i++) spawn(S.boss.info.guns, 0, 40, { parent: S.boss, slot: i });
@@ -1830,10 +1875,15 @@ Z.game = (() => {
     else if (S.phase === 'won' && S.phaseTime > 3.6) finish(true);
   }
 
-  function finish(won) {
+  function finish(won, quit = false) {
     if (S.done) return;
     S.done = true;
     if (won && S.run) { S.hooks.pick(patchUp()); return; } // onward() carries on from here
+    if (S.run && S.phase === 'dead' && !quit && S.credits >= wayBack() && S.hooks.fallen) { S.hooks.fallen(wayBack()); return; } // buyBack() or giveUp()
+    giveUp(won);
+  }
+  // Hand over the results.
+  function giveUp(won = false) {
     S.hooks.end({
       won, level: S.level, credits: S.credits, run: S.run, time: S.time, down: S.phase === 'dead',
       targets: S.targets, killed: S.killed, spawned: S.spawned, rockHits: S.rockHits,
@@ -2236,5 +2286,5 @@ Z.game = (() => {
     }
   }
 
-  return { start, enter, onward, dispose, update, render, bomb, laser, dive, finish, formation, wander, get state() { return S; } };
+  return { start, enter, onward, shop, buy, buyBack, giveUp, wayBack, dispose, update, render, bomb, laser, dive, finish, formation, wander, get state() { return S; } };
 })();

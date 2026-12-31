@@ -233,6 +233,13 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .card .pips i { width: 20px; height: 9px; }
 .card .pips i.new { background: var(--gold); }
 .card:focus-visible { outline-color: var(--gold); }
+#shop { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; }
+#shop[hidden] { display: none; }
+#purse-left { color: var(--gold); font-size: 20px; }
+#wares { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#wares button { display: flex; align-items: center; gap: 10px; }
+#wares .num { color: var(--gold); }
+#wares button:disabled { opacity: .55; cursor: default; }
 #fitted { max-width: 900px; font-size: 15px; }
 @media (max-width: 720px) {
   #cards h2 { font-size: 34px; }
@@ -240,6 +247,9 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
   #deck { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .card { min-height: 0; padding: 14px 16px; gap: 6px; }
   .card strong { font-size: 23px; }
+  #shop, #wares { width: 100%; }
+  #wares { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #wares button { flex-direction: column; justify-content: center; gap: 0; padding: 5px 4px; font-size: 15px; line-height: 1.25; }
 }
 @media (max-height: 520px) {
   #cards { gap: 6px; padding-top: calc(10px + var(--t)); padding-bottom: calc(10px + var(--b)); }
@@ -256,11 +266,12 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .modal .panel { margin: auto; width: min(440px, 100%); display: grid; gap: 12px; padding: 28px; }
 .modal h2 { font-size: 38px; }
 .switches { display: grid; gap: 12px; }
+@media (max-height: 520px) { .modal .panel { padding: 18px 24px; gap: 10px; } .modal h2 { font-size: 32px; } }
 @media (max-height: 520px) { .switches { grid-template-columns: repeat(3, 1fr); } .switches button { padding-inline: 4px; } }
-#result-text, #reset-text { color: var(--dim); }
-#ledger li, .total { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+#result-text, #reset-text, #fallen-text { color: var(--dim); }
+#ledger li, #fallen-list li, .total { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 #ledger .missed { color: #8f99af; }
-#ledger .top { font-size: 24px; font-weight: 700; }
+#ledger .top, #fallen-list .top { font-size: 24px; font-weight: 700; }
 #ledger .top .num { color: var(--gold); }
 .total { border: 0; font-size: 24px; font-weight: 700; }
 .total .num { color: var(--gold); }
@@ -282,7 +293,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 #extras { font-size: 14px; color: var(--cyan); }
 .tally { position: absolute; top: calc(12px + var(--t)); right: calc(66px + var(--r)); text-align: right; max-width: 38vw; line-height: 1.2; }
 #credits { font-size: 24px; font-weight: 700; color: var(--gold); }
-#target { font-size: 14px; }
+#target, #purse { font-size: 14px; }
 #pause, #bomb, #dive, #laser { position: absolute; pointer-events: auto; display: grid; place-items: center; }
 #pause { top: calc(6px + var(--t)); right: calc(6px + var(--r)); width: 48px; height: 48px; }
 #pause svg, #bomb svg, #dive svg, #laser svg { width: 26px; height: 26px; fill: var(--text); stroke: var(--ink); stroke-width: 3; paint-order: stroke; }

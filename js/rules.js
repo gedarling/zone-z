@@ -44,6 +44,18 @@ Z.rules = {
     return endless ? { boss: B.endlessBoss, rest: B.endlessRest } : { boss: B.superBoss, rest: B.superRest };
   },
 
+  // ---- Spending credits, in endless ------------------------------------------
+  // `n` is the sector. One pays about 6,000 to 10,000, so if you save up, the first way back in
+  // comes within reach around sector 6, and a second one not until the late teens.
+  prices: {
+    round: x => Math.round(x / 50) * 50,
+    redeal(n, times) { return this.round((1000 + 250 * n) * 2 ** times); }, // times: since the last boss
+    repair(n, armor) { return Math.max(50, this.round((500 + 100 * n) * armor / 25)); },
+    bomb(n) { return this.round(1500 + 250 * n); },
+    buyBack(n, times) { return this.round((18000 + 2000 * n) * 2 ** times); }, // times: in the whole run
+  },
+  REPAIR: 25, // the most armor sold at once
+
   // ---- Enemies ---------------------------------------------------------------
   // Endless sets `heft`, `tough` and `sting` for its sectors. Zones go by their tier.
   health: (info, level) => info.hp * (info.boss || info.part ? level.heft || 1 : level.tough || 1 + 0.5 * level.tier),

@@ -80,7 +80,8 @@ Z.endless = (() => {
   const CITADEL_FROM = 5; // it is a long fight, so not too soon
   const handMade = n => n % 3 === 0; // the other bosses are made up by Z.forge
 
-  const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], hull: '', up: {}, score: 0, bosses: 0, kills: 0, distance: 0, prize: false });
+  const begin = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, sector: 1, past: [], hull: '', up: {}, score: 0, bosses: 0, kills: 0, distance: 0, prize: false,
+    redeals: 0, shown: [], rebuys: 0, spent: 0 }); // redeals and shown: since the last boss
 
   // Bosses were made for planes at different points in the game. This brings their health
   // most of the way to what suits sector n, but leaves the big ones bigger.
@@ -160,7 +161,11 @@ Z.endless = (() => {
   function deal(run) {
     const n = run.bosses, big = n > 0 && n % 3 === 0, jump = big ? 2 : 1;
     let count = 0;
-    const pick = list => list.splice(Math.floor(Z.hash(run.seed, 500 + n, ++count) * list.length), 1)[0];
+    // After a redeal, cards you haven't been shown since the last boss come first.
+    const pick = list => {
+      const fresh = list.filter(c => !run.shown.includes(c.id)), from = fresh.length ? fresh : list;
+      return list.splice(list.indexOf(from[Math.floor(Z.hash(run.seed, 500 + n + 1000 * run.redeals, ++count) * from.length)]), 1)[0];
+    };
     const piles = Z.TREES.map(tree => [...tree.steps.flatMap(step => {
       const sides = step.options || [step], taken = sides.find(o => run.up[o.id]);
       return sides.filter(o => o.id !== 'contract' && (!taken || o === taken) && (run.up[o.id] || 0) < step.costs.length).map(o => {
@@ -189,10 +194,15 @@ Z.endless = (() => {
     if (cards.length < 3) cards.push({ id: 'patch', name: 'Full repair', group: 'Utility', from: 0, level: 1, most: 0, note: 'Back to full armor' });
     return { big, cards };
   }
-  const take = (run, card) => { run.up[card.id] = card.level; };
+  const take = (run, card) => { run.up[card.id] = card.level; run.redeals = 0; run.shown = []; };
+  // What a run looks like after paying for other cards, or null if there are no others to offer.
+  function redeal(run) {
+    const now = deal(run).cards.map(c => c.id), next = { redeals: run.redeals + 1, shown: [...run.shown, ...now] };
+    return deal({ ...run, ...next }).cards.some(c => !now.includes(c.id)) ? next : null;
+  }
 
   const open = () => Z.LEVELS.every((_, i) => Z.save.data.earned[i + 'clear']);
   const km = distance => Math.round(distance / 40);
 
-  return { begin, sector, deal, take, open, km };
+  return { begin, sector, deal, redeal, take, open, km };
 })();

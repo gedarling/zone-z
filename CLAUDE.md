@@ -22,7 +22,7 @@ A browser shooter in plain HTML, CSS and JavaScript with WebGL. `README.md` cove
 - **High and low flight:** flying low is for hitting ground targets, not for dodging. Enemy bullets hit at both heights.
 - **Fair attacks:** beams, flak and charges show a warning first, and always leave a way out.
 - **Losing:** being shot down sends you to the hangar with your credits.
-- **Endless mode:** hangar purchases don't count, only the cards picked during the run. Every third sector has the zone's own boss, and the rest have made-up ones. Enemy health (`tough` in `js/rules.js`) has to stay in step with what the cards and cannon boosts add, until about sector 28, when mostly stat cards are left. The unit tests check this. Cards that only endless has are `Z.EXTRAS` and `Z.STATS` in `js/data.js`, and elites (`Z.ELITE`) start in sector 10. How long a run should last is still being worked out, so ask rather than assume a target.
+- **Endless mode:** hangar purchases don't count, only the cards picked during the run. Only credits earned in the run (`S.credits`) can be spent in it, never the hangar's, so nobody can buy a high score with savings. Prices are `prices` in `js/rules.js`. Every third sector has the zone's own boss, and the rest have made-up ones. Enemy health (`tough` in `js/rules.js`) has to stay in step with what the cards and cannon boosts add, until about sector 28, when mostly stat cards are left. The unit tests check this. Cards that only endless has are `Z.EXTRAS` and `Z.STATS` in `js/data.js`, and elites (`Z.ELITE`) start in sector 10. How long a run should last is still being worked out, so ask rather than assume a target.
 
 ## Things that are easy to break
 
