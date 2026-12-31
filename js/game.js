@@ -629,12 +629,14 @@ Z.game = (() => {
         for (let i = 0; i < arms; i++) shoot(e.x, e.y, e.yaw + i / arms * TAU, 6.5);
       }
     },
-    // Supply plane: unarmed except for the mines it sheds.
+    // Supply plane: unarmed except for the mines it drops out of the back. It flies the same way
+    // as you, only slower, so they fall clear of it. It stops before one could land on top of you.
     transport(e, dt) {
       e.y -= 3.4 * dt;
       e.x = e.x0 + Math.sin(e.t * 0.7) * 2.5;
+      e.yaw = 0;
       e.roll = Math.cos(e.t * 0.7) * 0.15;
-      if (e.y > -4 && every(e, 'mine', 2.3, dt, 1.8)) spawn('mine', e.x, e.y + 2.5);
+      if (e.y > 0 && every(e, 'mine', 1.7, dt, 1.8)) spawn('mine', e.x, e.y - 3.4);
     },
     // Comes up out of the clouds, holds ahead of you firing bursts, then drops back in.
     raider(e, dt) {
