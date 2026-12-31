@@ -81,14 +81,15 @@ Z.models = (() => {
       .box(0.25, -1.98, 0.4, 0.34, 0.1, 0.36, '#39465a', { side: '#1f2733', inset: 0.85 })
       .box(-0.25, -1.98, 0.4, 0.34, 0.1, 0.36, '#39465a', { side: '#1f2733', inset: 0.85 })
       .sheets([[0.52, -0.62, 0.4], [0.9, -1.12, 1.15], [0.94, -1.48, 1.15], [0.6, -1.6, 0.4]], '#aab8ca') // canted tails
-      .spine([[1.62, 0.03, 0.3], [1.25, 0.17, 0.52], [0.78, 0.19, 0.56], [0.3, 0.04, 0.42]], '#e8ae3f', 0, 0.38, '#8a5d1c')
+      .spine([[1.62, 0.03, 0.3], [1.25, 0.17, 0.52], [0.78, 0.19, 0.56], [0.3, 0.04, 0.42]], '#46566e', 0, 0.38, '#1c2432') // dark, so that the only cyan or gold is what shows its height
       .done();
-    // Running lights, drawn separately so they can change colour with height.
+    // Its colours: a band across each wing, the tail and the running lights. Drawn separately
+    // so they can change with height.
     m.lights = builder()
-      .sheets([[1.62, -0.36, 0.3], [1.86, -0.52, 0.3], [1.86, -0.86, 0.3], [1.62, -0.96, 0.3]], WHITE)
+      .sheets([[1.02, 0.2, 0.3], [1.86, -0.52, 0.3], [1.86, -0.86, 0.3], [1.02, -1.18, 0.3]], WHITE)
       .sheets([[0.66, 0.55, 0.3], [1.6, -0.33, 0.3], [1.6, -0.47, 0.3], [0.66, 0.4, 0.3]], WHITE)
-      .sheets([[0.86, -1.1, 1.2], [0.95, -1.14, 1.2], [0.99, -1.48, 1.2], [0.88, -1.5, 1.2]], WHITE)
-      .sheets([[0.98, -1.76, 0.24], [1.2, -1.8, 0.24], [1.2, -2.02, 0.24], [0.98, -2.16, 0.24]], WHITE)
+      .sheets([[0.7, -0.84, 0.8], [0.93, -1.12, 1.2], [0.97, -1.48, 1.2], [0.74, -1.55, 0.8]], WHITE)
+      .sheets([[0.8, -1.6, 0.24], [1.2, -1.8, 0.24], [1.2, -2.02, 0.24], [0.8, -2.33, 0.24]], WHITE)
       .done();
     // Escort drones: guns, missiles, and the temporary pair from the power-up.
     m.gunDrone = builder()
@@ -101,7 +102,7 @@ Z.models = (() => {
       .box(-0.42, 0.08, 0.24, 0.95, 0.1, 0.42, '#39465a', { side: '#1f2733' }).done();
     m.escortDrone = builder()
       .slab([[0, 0.75], [0.6, -0.5], [0, -0.2], [-0.6, -0.5]], 0, 0.3, '#f3f6fa', { inset: 0.6, side: '#9eadc0' }).done();
-    m.droneLight = builder().prism(6, 0.17, 0.42, 0.5, WHITE).done();
+    m.droneLight = builder().prism(6, 0.33, 0.42, 0.5, WHITE).done();
     // ---- Fighters
     m.dart = builder()
       .wings([[0.15, 0.3], [1.15, -0.85], [1.0, -1.1], [0.15, -0.6]], 0, 0.25, '#ff4b3e', { side: '#c22c28' })
