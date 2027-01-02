@@ -2,11 +2,11 @@
 
 A top-down, vertically scrolling shooter for the browser. Fly the canyons, break the fortress, and spend what you earn on a better plane.
 
-Plain HTML, CSS and JavaScript with WebGL. No build step, no dependencies, no asset files.
+Plain HTML, CSS and JavaScript with WebGL. No build step, no dependencies, and no asset files apart from the app icons.
 
 ## Play
 
-Open `index.html` in a browser, or host the folder anywhere that serves static files.
+Open `index.html` in a browser, or host the folder anywhere that serves static files. From a website it can also be installed as an app, with **Install app** on the title screen, and then works without a connection.
 
 | | Keyboard | Touch or mouse |
 |---|---|---|
@@ -38,6 +38,8 @@ Credits you earn can be spent during the run. After each boss you can pay to red
 
 The site is the root of the repository. In **Settings > Pages**, choose **Deploy from a branch**, then your branch and `/ (root)`. All paths are relative, so it works from `username.github.io/repo-name/`. The `.nojekyll` file tells Pages to serve the files as they are.
 
+An installed copy asks for the newest files each time it opens, so publishing is all it takes to update it. A link ending in `?install` opens the install panel, which is what the emporium's download link uses. Browsers only allow installing from the game's own page.
+
 ## Code
 
 | File | What it does |
@@ -55,6 +57,9 @@ The site is the root of the repository. In **Settings > Pages**, choose **Deploy
 | `js/locker.js` | The locker: ranks, ribbons and medals, what earns each, and the uniform, drawn as SVG |
 | `js/ui.js` | Upgrade trees, missions, results, in-flight display |
 | `js/main.js` | Input, frame loop, screen changes |
+| `js/install.js` | The install panel, and turning on `sw.js` |
+| `sw.js` | Saves a copy of the game for playing without a connection |
+| `manifest.webmanifest`, `icons/` | What the installed app is called and looks like. `tools/icons.sh` draws the icons from `favicon.svg` |
 | `js/sound.js` | Synthesized effects, instruments and the music player |
 | `js/music.js` | The score: a theme for each zone and one for the hangar |
 

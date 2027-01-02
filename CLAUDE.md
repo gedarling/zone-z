@@ -4,9 +4,9 @@ A browser shooter in plain HTML, CSS and JavaScript with WebGL. `README.md` cove
 
 ## Hard rules
 
-- No build step, dependencies or asset files. Models, sounds and music are all made in code.
-- It is served by GitHub Pages from the repository root, so keep every path relative. It must also work by opening `index.html` directly, which rules out ES modules and `fetch`.
-- Scripts are classic `<script>` tags sharing one global, `Z`. Order in `index.html` matters, and a new file needs a tag there and a row in the README.
+- No build step, dependencies or asset files, except the PNG icons in `icons/` that installing needs. Models, sounds and music are all made in code.
+- It is served by GitHub Pages from the repository root, so keep every path relative. It must also work by opening `index.html` directly, which rules out ES modules and `fetch`. Only `sw.js` may use `fetch`, since it never runs from disk.
+- Scripts are classic `<script>` tags sharing one global, `Z`. Order in `index.html` matters, and a new file needs a tag there and a row in the README. `sw.js` reads that list to know what to save for playing offline, so a file loaded any other way won't work without a connection.
 - The user pushes and publishes. Commit to `master` when asked, and don't push.
 
 ## Working on it

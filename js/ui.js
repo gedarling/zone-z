@@ -15,7 +15,7 @@ Z.ui = (() => {
     if (text !== undefined) n.textContent = text;
     return n;
   };
-  const SCREENS = ['title', 'hangar', 'locker', 'mission', 'cards', 'paused', 'fallen', 'result', 'reset', 'nogl'];
+  const SCREENS = ['title', 'hangar', 'locker', 'mission', 'cards', 'paused', 'fallen', 'result', 'reset', 'install', 'nogl'];
   const ENDLESS = Z.LEVELS.length; // its place in the mission list, after the zones
   let zone = Math.min(save.unlocked, Z.LEVELS.length) - 1;
 

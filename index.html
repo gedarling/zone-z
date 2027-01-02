@@ -9,6 +9,8 @@
 <meta property="og:title" content="Zone Z">
 <meta property="og:description" content="A top-down scrolling shooter. Fly the canyons, break the fortress, upgrade between runs.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -43,6 +45,7 @@
       <button class="quiet" data-toggle="effects" type="button"></button>
       <button class="quiet" data-toggle="music" type="button"></button>
       <button class="quiet" data-toggle="autofire" type="button"></button>
+      <button class="quiet" id="install-open" type="button" hidden>Install app</button>
       <button class="quiet" id="reset-open" type="button">Reset progress</button>
     </div>
   </div>
@@ -164,6 +167,15 @@
   </div>
 </section>
 
+<section id="install" class="screen modal" role="dialog" aria-labelledby="install-title" aria-describedby="install-text" hidden>
+  <div class="panel">
+    <h2 id="install-title">Install Zone Z</h2>
+    <p id="install-text" role="status"></p>
+    <button class="primary" id="install-go" type="button">Install</button>
+    <button class="quiet" id="install-close" type="button">Not now</button>
+  </div>
+</section>
+
 <section id="nogl" class="screen modal" hidden>
   <div class="panel">
     <h2>WebGL is turned off</h2>
@@ -188,5 +200,6 @@
 <script src="js/locker.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
+<script src="js/install.js"></script>
 </body>
 </html>

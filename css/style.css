@@ -290,7 +290,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .switches { display: grid; gap: 12px; }
 @media (max-height: 520px) { .modal .panel { padding: 18px 24px; gap: 10px; } .modal h2 { font-size: 32px; } }
 @media (max-height: 520px) { .switches { grid-template-columns: repeat(3, 1fr); } .switches button { padding-inline: 4px; } }
-#result-text, #reset-text, #fallen-text { color: var(--dim); }
+#result-text, #reset-text, #fallen-text, #install-text { color: var(--dim); }
 #ledger li, #fallen-list li, .total { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 #ledger .missed { color: #8f99af; }
 #ledger .top, #fallen-list .top { font-size: 24px; font-weight: 700; }
